@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import type { SplatMesh, SparkRenderer } from '@sparkjsdev/spark';
+import { FlightSound } from '../audio/sound.ts';
 import { CRASH_DISARM, STARTS, type StartPad } from '../config/flight.ts';
-import { tuneFrom, type Settings, type SettingsStore } from '../config/settings.ts';
+import { fpsOf, tuneFrom, type Settings, type SettingsStore } from '../config/settings.ts';
 import { CAMERA_AT, FRAME_H, FRAME_W, pickTier, TIERS, type Tier, type VideoSettings } from '../config/video.ts';
 import type { ProfileStore } from '../input/profile.ts';
 import { AnalogVideo, flatHalf } from '../render/analog.ts';
 import { OsdPicture, layout } from '../render/osd.ts';
+import { Pacer } from '../render/pacer.ts';
 import { loadScan, rowMajor } from '../render/scan.ts';
 import { makeSplatRenderer, ScenePass } from '../render/splatRenderer.ts';
 import type { Contact } from '../sim/drone.ts';
@@ -58,27 +60,28 @@ export class Flight {
   }
   /** False when the settings ask for the other version of the scan. */
   fits(s: Settings): boolean { return tierFor(s) === this.tier; }
-  dispose(): void { this.stop(); this.paused.dispose(); this.osd.dispose(); this.scan.dispose(); this.analog.dispose(); this.flat.target.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); this.el.remove(); }
+  dispose(): void { this.stop(); this.audio.dispose(); this.paused.dispose(); this.osd.dispose(); this.scan.dispose(); this.analog.dispose(); this.flat.target.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); this.el.remove(); }
   respawn(): void { const p = this.pad; this.sim.disarm(); let y = 1.2; while (y > 0 && this.world.sample(p.x, y, p.z) > 0.02) y -= 0.01; this.sim.place(p.x, y + 0.02, p.z, (p.yawDeg * Math.PI) / 180); this.signal.reset(); this.flightS = this.recordS = this.armedFor = 0; this.analog.faults.reset(); this.input.disarm(); }
   /** display */ readonly osd = new OsdPicture(); private readonly strip = new GogglesStrip(); private readonly paused: PausePanel; private flightS = 0; private recordS = 0; private armedFor = 0; private clock = 0; private open = false;
+  readonly audio = new FlightSound(); private readonly pacer = new Pacer(); private lock: WakeLockSentinel | null = null;
   get isPaused(): boolean { return this.open && !this.running; }
   private readonly onKey = (e: KeyboardEvent): void => {
     if (e.code === 'F3') { e.preventDefault(); this.panel.toggle(); } else if (e.code === 'Escape') { if (this.running) this.pause(); else if (!this.paused.counting) this.resume(); else this.paused.show(); } else if (e.code === 'KeyN' && !e.repeat && !(e.target as HTMLElement | null)?.matches?.('input')) { this.video.noise = !this.video.noise; this.panel.sync(); }
   };
   private readonly onHide = (): void => { if (document.hidden) this.pause(); };
   /** Freezes the last picture and everything behind it. */
-  pause(): void { if (!this.running) return; this.running = false; this.renderer.setAnimationLoop(null); this.input.hold(); this.paused.show(); }
-  private resume(): void { const go = (): void => { this.paused.hide(); this.running = true; this.input.start(false); this.last = performance.now(); this.renderer.setAnimationLoop(this.frame); }; if (this.sim.fc.armed) this.paused.countdown(go); else go(); }
-  start(): void { if (this.open) return; this.open = this.running = true; document.addEventListener('visibilitychange', this.onHide); this.paused.hide(); this.el.hidden = false; this.wanted = true; this.apply(); this.input.start(); window.addEventListener('keydown', this.onKey); this.last = performance.now(); this.renderer.setAnimationLoop(this.frame); }
-  stop(): void { if (!this.open) return; this.open = this.running = false; document.removeEventListener('visibilitychange', this.onHide); this.paused.hide(); this.renderer.setAnimationLoop(null); window.removeEventListener('keydown', this.onKey); this.sim.disarm(); this.input.stop(); this.el.hidden = true; }
+  pause(): void { if (!this.running) return; this.running = false; this.renderer.setAnimationLoop(null); this.input.hold(); this.audio.play(false); this.awake(false); this.paused.show(); }
+  private resume(): void { const go = (): void => { this.paused.hide(); this.running = true; this.input.start(false); this.awake(true); this.last = performance.now(); this.renderer.setAnimationLoop(this.frame); }; if (this.sim.fc.armed) this.paused.countdown(go); else go(); }
+  start(): void { if (this.open) return; this.open = this.running = true; document.addEventListener('visibilitychange', this.onHide); this.paused.hide(); this.el.hidden = false; this.wanted = true; this.apply(); this.input.start(); this.awake(true); window.addEventListener('keydown', this.onKey); this.last = performance.now(); this.renderer.setAnimationLoop(this.frame); }
+  stop(): void { if (!this.open) return; this.open = this.running = false; document.removeEventListener('visibilitychange', this.onHide); this.paused.hide(); this.renderer.setAnimationLoop(null); window.removeEventListener('keydown', this.onKey); this.sim.disarm(); this.input.stop(); this.audio.play(false); this.awake(false); this.el.hidden = true; }
 
   /** Resolves once the scan is really on screen: the first sort runs in a worker and can take a second on a busy computer. */
   async drawn(timeoutMs = 8000): Promise<void> { for (const t0 = performance.now(); this.spark.activeSplats === 0 && performance.now() - t0 < timeoutMs;) await new Promise(r => setTimeout(r, 50)); await new Promise(r => setTimeout(r, 100)); }
   private tell(t: string, seconds = 3): void { this.message = t; this.messageUntil = performance.now() + seconds * 1000; }
   private readonly frame = (now: number): void => {
-    const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000)); this.last = now; this.frameMs += (dt * 1000 - this.frameMs) * 0.05;
+    if (!this.pacer.due(now, fpsOf(this.o.settings.now.fps))) return; const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000)); this.last = now; this.frameMs += (dt * 1000 - this.frameMs) * 0.05;
     const d = this.sim.drone, hits = this.pose ? [] : this.fly(now, dt); this.look(); const half = flatHalf(this.video.fovDeg), p = this.cam.position;
-    this.signal.update(dt, [p.x, p.y, p.z], rowMajor(this.cam), Math.atan(half.x), Math.atan(half.y), d.volts, hits, this.video);
+    this.signal.update(dt, [p.x, p.y, p.z], rowMajor(this.cam), Math.atan(half.x), Math.atan(half.y), d.volts, hits, this.video); this.hear(hits);
     this.clock += dt; this.recordS += dt; if (this.sim.fc.armed) { this.flightS += dt; this.armedFor += dt; } else this.armedFor = 0; this.letters(); this.draw(dt); this.panel.update(); const idle = !this.sim.fc.armed && !this.pose; say(this.hint, now < this.messageUntil ? this.message : idle ? this.waiting() : ''); this.hint.hidden = !this.hint.textContent;
   };
   private waiting(): string { if (this.sim.drone.crashed) return this.input.kind === 'touch' ? 'Crashed. Press Reset.' : 'Crashed. Press R, or your reset switch.'; return this.input.kind === 'radio' ? `${this.input.name}: flip your arm switch, or press Space` : this.input.kind === 'touch' ? 'Press Arm, then push the left stick up' : 'Space to arm, W to lift off'; }
@@ -94,6 +97,11 @@ export class Flight {
     const p = this.sim.viewPos, q = this.sim.viewQ; c.quaternion.set(q[0], q[1], q[2], q[3]); c.position.set(CAMERA_AT[0], CAMERA_AT[1], CAMERA_AT[2]).applyQuaternion(c.quaternion); c.position.x += p[0]; c.position.y += p[1]; c.position.z += p[2];
     c.quaternion.multiply(this.tilt.setFromAxisAngle(new THREE.Vector3(1, 0, 0), (v.tiltDeg * Math.PI) / 180)); c.updateMatrixWorld();
   }
+  private hear(hits: readonly Contact[]): void {
+    const a = this.o.settings.now.audio, s = this.audio.sound, v = this.video; this.audio.play(a.on); if (!s || !a.on) return; s.update({ motor: this.sim.drone.motor, wash: this.sim.drone.wash, noise: v.noise ? v.manual ?? this.signal.terms.total : 0 }, a); let hard = 0; for (const h of hits) hard = Math.max(hard, h.speed); s.hit(hard);
+  }
+  /** Keeps the screen on while flying: moving a radio's sticks does not count as using the computer. */
+  private awake(on: boolean): void { if (!on) { void this.lock?.release(); this.lock = null; } else void navigator.wakeLock?.request('screen').then(l => { if (this.running) this.lock = l; else void l.release(); }, () => { /* not allowed: the screen may dim */ }); }
   /** Fills in the flight display and the goggles strip. */
   private letters(): void {
     const s = this.sim, d = s.drone, g = this.signal, n = this.video.noise ? g.terms.total : 0, o = this.o.settings.now.osd, link = linkNumbers(g.distanceM, g.solidM, n), p = d.pos;

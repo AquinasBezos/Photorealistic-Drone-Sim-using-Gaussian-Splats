@@ -98,3 +98,10 @@ Results of the automated tests are written to `docs/physics_report.json` by `npm
 - **ESTIMATES:** signal strength (-20 dBm at 1 m, 8 dB per metre of solid, at most 30) and link quality. A real control link would stay near 100 % in this hall, so the number follows the video noise instead.
 - **Not done:** the layout editor (a stretch goal in the brief), and sound settings, which come with phase 7.
 - **Before publishing:** the Credits page does not name the makers of the flight videos the scan was built from. They need adding, and their permission checking.
+
+## Phase 7: sound and frame rate, part done (18 Dec 2026)
+
+- **Frame rate limit** (`src/render/pacer.ts`): 60 by default, 120 or the full screen rate in Settings > Graphics. It draws on every n-th screen refresh, so the spacing stays even; on a 144 Hz screen "60" gives 72.
+- **Sound** (`src/audio/sound.ts`, `src/config/audio.ts`): made live, no sound files. Motor pitch follows the simulated motor speeds (measured in flight: 864 Hz heard, 855 Hz expected). Prop wash, knocks and static as well. Never clips (`tools/sound_check.mjs`, loudest case 0.81). All loudness values are ESTIMATE, balanced by measurement, not by ear.
+- **Screen stays on** while flying, because moving a radio's sticks does not count as using the computer.
+- **Left to do:** frame times for the light scan on the RTX chip, a look at the phone layout with the new settings tab on a real phone, the final report.

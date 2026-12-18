@@ -10,7 +10,7 @@ A browser FPV simulator that flies through a Gaussian-splat scan of the Dyson Ce
 | 4 Radio setup wizard, keyboard and touch controls | done, not yet tried with a real radio |
 | 5 Analog video noise driven by scan quality, flyable hall | done, numbers in `docs/NOTES.md` |
 | 6 Main menu, settings, flight display, goggles strip, pause | done |
-| 7 Audio, polish, performance, phones | not started |
+| 7 Audio, polish, performance, phones | sound and frame rate limit done; phone check and final report to do |
 
 ## Run it
 

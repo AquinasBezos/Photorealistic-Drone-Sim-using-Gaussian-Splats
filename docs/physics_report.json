@@ -13,5 +13,5 @@
   "tumble": "600 rad/s tumble, 0.25 s: momentum 87.3 % left (drag takes the rest), axis drifted 0.0 deg",
   "drop": "1 m drop hits at 4.6 m/s, rests 24.5 mm up, moving 2.2 mm/s",
   "tunnel": "400 launches at 30 m/s: centre never closer than 2.2 cm to a surface, 0 bad states",
-  "fuzz": "10 min: 0 bad states, 1405 impacts, fastest 45 km/h, centre never closer than 2.1 cm; 1.5 % of one core in real time"
+  "fuzz": "10 min: 0 bad states, 1405 impacts, fastest 45 km/h, centre never closer than 2.1 cm; 2.0 % of one core in real time"
 }
