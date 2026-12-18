@@ -1,0 +1,54 @@
+/* Main menu. The chrome itself is SVG from chrome.ts; this places things on it. */
+svg.chrome { position: absolute; inset: 0; overflow: visible; pointer-events: none } svg.over { z-index: 2 }
+.menu, .y2k { background: radial-gradient(46% 40% at 34% 46%, #8fd1003d, transparent 72%), radial-gradient(42% 46% at 92% 92%, #1b6fc43b, transparent 72%), radial-gradient(90% 90% at 50% 45%, transparent 40%, #000c), repeating-linear-gradient(0deg, #1c2022 0 2px, #131617 2px 4px) }
+.menu { position: fixed; inset: 0; overflow: hidden; color: var(--ink); font: 400 17px/1.45 var(--body) }
+.home { position: absolute; inset: 0 }
+.brand { position: absolute; left: 3.2vw; top: 3.4vh; z-index: 2 } .brand h1 { font: 800 clamp(20px, 2.35vw, 36px)/1.1 var(--display); color: #eef4f6; text-shadow: 0 1px 0 #fff6, 0 3px 10px #000, 0 0 26px #b8f52a40 } .brand p { margin: 4px 0 0; font: 400 22px/1.1 var(--lcd); color: var(--lime) }
+
+/* the round screen */
+.eye { position: absolute; border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 50% 38%, #2a4510, #0d1806 58%, #040702 100%); box-shadow: inset 0 0 0 2px #b8f52a3d, inset 0 0 60px #000 }
+.eye canvas { width: 100%; height: 100%; display: block }
+.eye::before { content: ''; position: absolute; inset: 0; z-index: 1; background: repeating-linear-gradient(0deg, #00000038 0 1px, transparent 1px 3px); animation: drift 9s linear infinite }
+.eye::after { content: ''; position: absolute; z-index: 2; left: 14%; right: 14%; top: 3%; height: 36%; border-radius: 50%; background: linear-gradient(180deg, #ffffff42, #ffffff05 78%) }
+
+/* blade buttons */
+.fangs { padding: 0; border-radius: 0; background: none; box-shadow: none }
+.fang { position: absolute; border: 0; padding: 0; background: none; cursor: pointer; text-align: left; color: var(--ink); filter: drop-shadow(0 6px 8px #000a); transition: transform .16s ease-out }
+.fang svg { position: absolute; left: 0; top: 0; height: 100%; width: 100%; overflow: visible }
+.fang-strip { fill: #0b1306; stroke: #030502; stroke-width: 2; transition: fill .16s } .fang-gloss { fill: #ffffff1f }
+.fang span { position: absolute; left: 20.5%; top: 25%; font: 600 var(--fs)/1 var(--display); color: #f1ffd2; text-shadow: 0 1px 2px #000 } .fang small { position: absolute; left: 20.5%; top: 51%; font: 400 calc(var(--fs) * .97)/1 var(--lcd); color: #b9d488 }
+.fang.main .fang-strip { fill: url(#c-lime) } .fang.main span { color: #101a00; text-shadow: 0 1px 0 #fff8 } .fang.main small { color: #24380a } .fang.main .fang-gloss { fill: #ffffff66 }
+.fang:hover, .fang:focus-visible { transform: translateX(10px) } .fang:not(.main):hover .fang-strip, .fang:not(.main):focus-visible .fang-strip { fill: #2c4a08 } .fang.main:hover { filter: drop-shadow(0 0 16px #b8f52a99) }
+.fang:hover .c-orb-off circle:nth-child(2), .fang:focus-visible .c-orb-off circle:nth-child(2) { fill: url(#c-orb) } .fang:focus-visible { outline: none } .fang:focus-visible .c-collar { filter: drop-shadow(0 0 5px var(--blue)) drop-shadow(0 0 2px var(--blue)) }
+
+.eqs { position: absolute; left: 3.2vw; bottom: 3.4vh; display: grid; gap: 6px; font: 400 19px/1 var(--lcd); color: var(--ink-2) } .eqs small { font-size: 19px }
+.eqs div { display: flex; gap: 5px; align-items: flex-end; height: 74px; padding: 8px 14px; border-radius: 8px 40px 8px 40px; background: #050902; box-shadow: inset 0 2px 8px #000, 0 0 0 1px #b8f52a2b, 0 1px 0 1px #ffffff26 }
+.eqs i { width: 12px; height: 100%; --v: .2; background: linear-gradient(0deg, #6ca500, #b8f52a 60%, #56b4ff 92%); clip-path: inset(calc(100% - var(--v) * 100%) 0 0 0); mask: repeating-linear-gradient(0deg, #000 0 3px, transparent 3px 5px); -webkit-mask: repeating-linear-gradient(0deg, #000 0 3px, transparent 3px 5px) }
+.home > .lcd { position: absolute; right: 3.2vw; bottom: 3.4vh; margin: 0; width: min(560px, 46vw); padding: 7px 26px; border-radius: 40px 8px 40px 8px }
+.tall .brand { left: 0; right: 0; text-align: center; top: 18px } .tall .brand h1 { font-size: 25px } .tall .eqs { display: none } .tall .home > .lcd { left: 12px; right: 12px; width: auto; bottom: 14px; font-size: 19px; padding: 7px 16px } .short .fang small { display: none } .short .fang span { top: 35%; font-size: 15px }
+
+/* pages */
+.sheet { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(1120px, 96vw); height: min(740px, 96dvh); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; padding: 62px 82px 64px }
+.sheet > header { position: relative; display: flex; align-items: center; gap: 22px; padding: 0 0 12px 78px } .sheet h2 { margin: 0; font: 800 23px/1.1 var(--display); color: #f2f6f7; text-shadow: 0 2px 3px #000b } .sheet header .lcd { flex: 0 1 340px; margin-left: auto; min-height: 33px; font-size: 20px; border-radius: 30px 6px 30px 6px }
+.well { position: relative; overflow: auto; scrollbar-color: #7fa22c #0a1005; scrollbar-width: thin; padding: 22px 30px; border-radius: 14px 70px 22px 70px / 14px 56px 22px 56px; background: radial-gradient(90% 70% at 50% 0, #21350c, #0d1507 60%, var(--well)); box-shadow: inset 0 0 0 1px #b8f52a2e, inset 0 0 46px #000c, 0 0 0 4px #0b0e0f, 0 1px 0 5px #ffffff4d }
+.sheet-foot { position: relative; display: flex; justify-content: flex-end; gap: 14px; padding: 16px 70px 0 0 } h3 { margin: 0; font: 600 15px/1.2 var(--display); color: #f1ffd2 } .well .lead { max-width: 66ch } .well p { margin: 0 }
+.flypage { display: grid; gap: 12px } .glass { border-radius: 8px 46px 8px 46px; background: #050902; box-shadow: inset 0 2px 12px #000, 0 0 0 1px #b8f52a33; padding: 10px 16px } .map { display: block; width: 100%; max-height: 196px } .headline { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: baseline } .map-lines path { fill: none; stroke: #7fae2a; stroke-width: .07 } .map-lines .map-0 { opacity: .45 } .map-lines .map-2 { stroke: #b8f52a; opacity: .85 } .map-lines .map-4 { stroke: #56b4ff; opacity: .55 }
+.map-pad { cursor: pointer } .map-pad path { fill: #0b1505; stroke: #eeffb8; stroke-width: .16; stroke-linejoin: round } .map-hit { fill: #05090299; stroke: #eeffb866; stroke-width: .06 } .map-pad.on path { fill: var(--lime); stroke: #142000 } .map-pad.on .map-hit { fill: #b8f52a40; stroke: var(--lime); stroke-width: .14 }
+.leaves { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px } .leaf { position: relative; display: flex; align-items: baseline; gap: 10px; padding: 9px 16px 9px 22px; cursor: pointer; border-radius: 5px 24px 5px 24px; background: linear-gradient(180deg, #31410f66, #11190899); box-shadow: inset 0 0 0 1px #b8f52a38 } .leaf input { position: absolute; opacity: 0; pointer-events: none } .leaf b { font-weight: 600; color: #f1ffd2 } .leaf small { white-space: nowrap }
+.leaf:hover { box-shadow: inset 0 0 0 1px var(--lime) } .leaf:has(:checked) { background: linear-gradient(180deg, #e6ff92, #b3ee22 48%, #8fce04 52%, #b0ea2c) } .leaf:has(:checked) b, .leaf:has(:checked) small { color: #142000 } .leaf:has(:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px }
+.tabbed { display: grid; grid-template-columns: 158px minmax(0, 1fr); gap: 26px } .tabs { display: grid; gap: 8px; align-content: start; position: sticky; top: 0 } .tab { border: 0; cursor: pointer; text-align: left; padding: 10px 12px 10px 18px; border-radius: 5px 22px 5px 22px; font: 600 13px/1.2 var(--display); color: #cfe0a8; background: #b8f52a14; box-shadow: inset 0 0 0 1px #b8f52a2e } .tab:hover { color: #fff } .tab[aria-selected='true'] { color: #142000; background: linear-gradient(180deg, #e6ff92, #b3ee22 48%, #8fce04 52%, #b0ea2c) }
+.tab-body { display: grid; gap: 16px; align-content: start; justify-items: start } .tab-body > .slide { width: 100%; max-width: 460px } .cols { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px } .cols > div { display: grid; gap: 10px; align-content: start } .cols .curve { max-width: 146px; justify-self: center } .tick { display: flex; gap: 12px; align-items: flex-start; cursor: pointer } .tick input { width: 20px; height: 20px; margin: 3px 0 0; accent-color: #9ad60d }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 34px } .two > div { display: grid; gap: 10px; align-content: start } .two ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 7px } .two b { font-weight: 600 } .menu a { color: var(--lime) } .keyrow { display: grid; grid-template-columns: 148px 1fr; gap: 12px; align-items: center }
+kbd { display: inline-block; min-width: 28px; margin-right: 5px; padding: 3px 9px; text-align: center; border-radius: 3px 10px 3px 10px; font: 600 13px/1.4 var(--body); color: var(--steel-ink); background: linear-gradient(180deg, #fbfdfd, #b9c1c5 50%, #a0a8ad 52%, #ccd3d6); box-shadow: 0 2px 0 #3c4347, 0 3px 6px #000a }
+
+/* leaf-shaped buttons everywhere */
+.pill { border-radius: 8px 24px 8px 24px } .pill.small { border-radius: 5px 16px 5px 16px }
+
+/* switch-on */
+.boot .eye { animation: crt .7s .25s cubic-bezier(.2, .8, .2, 1) both } .boot .fang { animation: slot .45s calc(.75s + var(--i) * .09s) cubic-bezier(.2, .9, .3, 1) both } .boot .home::after { content: ''; position: absolute; inset: 0; background: #030402; pointer-events: none; animation: wake .9s ease-out both }
+@keyframes crt { 0% { transform: scale(.9, .006); filter: brightness(5) } 45% { transform: scale(1, .02); filter: brightness(4) } 100% { transform: none; filter: none } } @keyframes slot { from { opacity: 0; transform: translateX(-46px) } } @keyframes wake { to { opacity: 0 } }
+@media (max-width: 1000px), (max-height: 560px) { .sheet { padding: 46px 56px 50px } .sheet > header { padding: 0 0 8px 54px; gap: 12px } .sheet h2 { font-size: 19px } .sheet-foot { padding: 12px 44px 0 0 } .cols { gap: 14px } .well { padding: 16px 20px } }
+@media (max-height: 560px) { .brand p, .eqs { display: none } .home > .lcd { font-size: 18px; padding: 5px 18px; width: 50vw } }
+@media (max-width: 760px) { .tabbed { grid-template-columns: minmax(0, 1fr); gap: 16px } .tabs { position: static; grid-template-columns: repeat(2, 1fr) } .cols, .two { grid-template-columns: minmax(0, 1fr) } }
+@media (max-width: 640px) { .sheet { padding: 36px 26px 40px; width: 100vw; height: 100dvh } .sheet > header { padding: 0 8px 8px 48px } .sheet header .lcd { flex: 1; font-size: 17px; padding: 3px 10px } .well { border-radius: 10px 40px 14px 40px } .sheet-foot { padding: 10px 34px 0 0 } .leaves { grid-template-columns: repeat(2, minmax(0, 1fr)) } .leaf { padding: 10px 10px 10px 16px; flex-wrap: wrap; gap: 0 10px } .keyrow { grid-template-columns: 160px 1fr } }
+@media (prefers-reduced-motion: reduce) { .eye::before, .boot * { animation: none !important } .fang { transition: none } }

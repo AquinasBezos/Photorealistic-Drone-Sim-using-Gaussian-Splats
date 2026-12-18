@@ -1,0 +1,31 @@
+{
+  "name": "whoop-sim",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:e2e": "node tests/e2e/radio.mjs",
+    "test:pages": "node tests/e2e/pages.mjs",
+    "test:menu": "node tests/e2e/menu.mjs",
+    "test:flight": "node tests/e2e/flight.mjs"
+  },
+  "dependencies": {
+    "@fontsource/barlow": "5.3.1",
+    "@fontsource/orbitron": "5.3.1",
+    "@fontsource/vt323": "5.3.1",
+    "@sparkjsdev/spark": "2.4.0",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/three": "0.180.0",
+    "playwright": "1.66.1",
+    "typescript": "7.1.2",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  }
+}

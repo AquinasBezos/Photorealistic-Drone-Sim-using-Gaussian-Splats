@@ -1,0 +1,7 @@
+"""Does the exported 8 cm distance field still stop the drone at thin objects?  Compares collision.bin with the 4 cm solid grid, on the CPU. usage: thin_check.py"""
+import gzip, json, struct, numpy as np; from scipy import ndimage as nd
+z = np.load("cache/solid.npz"); sh = tuple(z["shape"]); O = np.unpackbits(z["O"])[:int(np.prod(sh))].reshape(sh).astype(bool); F0 = np.unpackbits(z["F0"])[:int(np.prod(sh))].reshape(sh).astype(bool)
+raw = gzip.decompress(open("../public/assets/collision.bin", "rb").read()); n = struct.unpack("<I", raw[4:8])[0]; h = json.loads(raw[8:8 + n]); nx, ny, nz = h["dims"]; V = np.frombuffer(raw, np.int8, offset=8 + n).reshape(nz, ny, nx).astype(np.float32) * h["metres_per_step"]
+near = nd.binary_dilation(F0, iterations=3) & O; p = np.argwhere(near); p = p[np.random.default_rng(0).permutation(len(p))[:200000]]; LO = np.array(h["origin"]) - .04; X = LO[None] + (p[:, ::-1] + .5) * .04; g = (X - np.array(h["origin"])) / h["voxel"]; d = nd.map_coordinates(V, g[:, ::-1].T, order=1, mode="nearest")
+er = nd.binary_erosion(O[:, :, :], iterations=1); thin = ~nd.binary_dilation(er, iterations=2)[p[:, 0], p[:, 1], p[:, 2]]
+for nm, m in (("all reachable solid voxels", np.ones(len(p), bool)), ("parts of things under 12 cm thick", thin)): print(f"{nm}: {m.mean():.0%} of them; a duct (2.45 cm) touches {np.mean(d[m] < .0245):.1%}, missed by more than 2 cm {np.mean(d[m] > .0445):.1%}")

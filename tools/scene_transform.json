@@ -1,0 +1,30 @@
+{
+ "convention": "p_world = scale * (R @ p_data) + t ; metres, y up, floor y=0, long window wall parallel to +x, windows on the +z side",
+ "R": [
+  [
+   1,
+   0,
+   0
+  ],
+  [
+   0,
+   -1,
+   0
+  ],
+  [
+   0,
+   0,
+   -1
+  ]
+ ],
+ "t": [
+  0,
+  0,
+  0
+ ],
+ "scale": 7.530774800868936,
+ "scale_source": "ESTIMATED column spacing 5.2 m",
+ "scale_is_placeholder": true,
+ "source_splat": "C:/gs/dyson/train4/ply/point_cloud_2499.ply",
+ "source_ckpt": "C:/gs/dyson/train4/ckpts/ckpt_2499_rank0.pt"
+}

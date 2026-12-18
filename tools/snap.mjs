@@ -1,0 +1,4 @@
+// Screenshot of any page of the dev server.  run: node tools/snap.mjs <path> <out.png> [width] [height] [wait ms] [js to run first]
+import { chromium } from 'playwright';
+const [path, out, w = '1280', h = '800', wait = '1200', js] = process.argv.slice(2), b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] }), p = await (await b.newContext({ viewport: { width: +w, height: +h }, hasTouch: +w < 900, isMobile: +w < 900 })).newPage();
+p.on('console', m => m.type() === 'error' && console.log('console:', m.text().slice(0, 300))); p.on('pageerror', e => console.log('page:', e.message)); await p.goto(`http://127.0.0.1:5199/${path}`); await p.waitForTimeout(+wait); if (js) { await p.evaluate(js); await p.waitForTimeout(900); } await p.screenshot({ path: out }); await b.close();

@@ -1,0 +1,104 @@
+import * as THREE from 'three';
+import type { SplatMesh, SparkRenderer } from '@sparkjsdev/spark';
+import { CRASH_DISARM, STARTS, type StartPad } from '../config/flight.ts';
+import { tuneFrom, type Settings, type SettingsStore } from '../config/settings.ts';
+import { CAMERA_AT, FRAME_H, FRAME_W, pickTier, TIERS, type Tier, type VideoSettings } from '../config/video.ts';
+import type { ProfileStore } from '../input/profile.ts';
+import { AnalogVideo, flatHalf } from '../render/analog.ts';
+import { OsdPicture, layout } from '../render/osd.ts';
+import { loadScan, rowMajor } from '../render/scan.ts';
+import { makeSplatRenderer, ScenePass } from '../render/splatRenderer.ts';
+import type { Contact } from '../sim/drone.ts';
+import { DistanceField, loadGrid } from '../sim/grid.ts';
+import { QualityField } from '../sim/quality.ts';
+import { linkNumbers, SignalModel } from '../sim/signal.ts';
+import { Simulator } from '../sim/simulator.ts';
+import { h, say } from '../ui/dom.ts';
+import { GogglesStrip } from '../ui/goggles.ts';
+import { NoisePanel } from '../ui/noisePanel.ts';
+import { PausePanel } from '../ui/pause.ts';
+import { PilotInput } from './pilotInput.ts';
+
+export interface FlightOptions { store: ProfileStore; settings: SettingsStore; onMenu: () => void; onSettings: () => void; onRadio: () => void }
+const REFUSED: Record<string, string> = { THROTTLE: 'Throttle is up. Pull it down, then arm again.' };
+
+/** The graphics chip the browser draws with, or '' if it will not say. */
+function chipName(): string { const gl = document.createElement('canvas').getContext('webgl2', { powerPreference: 'high-performance' }), x = gl?.getExtension('WEBGL_debug_renderer_info'), name = gl && x ? String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; gl?.getExtension('WEBGL_lose_context')?.loseContext(); return name; }
+
+/** The address wins, then the setting, then a guess from the device. */
+let chip: string | null = null; const tierFor = (s: Settings): Tier => (/[?&](tier=|mobile)/.test(location.search) || s.tier === 'auto' ? pickTier(location.search, matchMedia('(pointer: coarse)').matches, chip ??= chipName()) : TIERS[s.tier]);
+
+/** The hall, the drone and its video link. */
+export class Flight {
+  readonly el: HTMLElement; sim: Simulator; readonly signal: SignalModel; readonly world: DistanceField; readonly video: VideoSettings; readonly input: PilotInput; readonly tier: Tier;
+  /** for tests and screenshots: holds the camera at x, y, z, yaw, pitch (degrees) and stops the physics */ pose: [number, number, number, number, number] | null = null;
+  frameMs = 16; private readonly o: FlightOptions; private readonly renderer: THREE.WebGLRenderer; private readonly scene = new THREE.Scene(); private readonly cam = new THREE.PerspectiveCamera(90, FRAME_W / FRAME_H, 0.01, 120); private readonly flat: ScenePass; private readonly analog = new AnalogVideo(); private readonly spark: SparkRenderer;
+  private readonly panel: NoisePanel; private readonly hint = h('p.fly-hint', { role: 'status', 'aria-live': 'polite' }); private wanted = true; private message = ''; private messageUntil = 0; private last = 0; private running = false; private readonly tilt = new THREE.Quaternion();
+
+  static async load(host: HTMLElement, o: FlightOptions, progress: (f: number) => void): Promise<Flight> {
+    const tier = tierFor(o.settings.now);
+    const grid = await loadGrid('assets/collision.bin'), [quality, scan] = await Promise.all([loadGrid('assets/quality.bin').then(g => new QualityField(g.head, g.data)), loadScan(tier.scan, grid.head.transform, progress)]);
+    return new Flight(host, o, new DistanceField(grid.head, grid.data), quality, scan, tier);
+  }
+  private constructor(host: HTMLElement, o: FlightOptions, world: DistanceField, quality: QualityField, scan: SplatMesh, tier: Tier) {
+    this.o = o; this.tier = tier; this.world = world; this.video = o.settings.now.video; this.sim = this.build(); this.signal = new SignalModel(quality, world, [this.pad.x, 1, this.pad.z]);
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, depth: false, powerPreference: 'high-performance', preserveDrawingBuffer: true }); this.renderer.setPixelRatio(1); this.renderer.setSize(FRAME_W, FRAME_H, false); this.renderer.domElement.className = 'fly-video';
+    this.flat = new ScenePass(this.renderer, tier.w, tier.h); this.scene.background = new THREE.Color(0x0b0d10); this.spark = makeSplatRenderer(this.renderer, world.head.transform.scale, { maxStdDev: tier.reach }); this.scene.add(this.spark, scan); this.scan = scan;
+    this.panel = new NoisePanel(this); const touch = h('div.fly-touch'); this.input = new PilotInput(o.store, touch);
+    this.el = h('main.fly', { 'aria-label': 'Flying the Dyson Centre' }, h('div.fly-stage', {}, this.renderer.domElement, this.strip.el), this.hint, touch, this.panel.el, h('button.fly-exit', { type: 'button', onclick: () => this.pause() }, 'Pause')); host.append(this.el);
+    this.paused = new PausePanel(this.el, { resume: () => this.resume(), restart: () => { this.respawn(); this.resume(); }, settings: () => this.o.onSettings(), radio: () => this.o.onRadio(), menu: () => this.o.onMenu() }); this.respawn();
+  }
+  /** start pad in use */ pad: StartPad = STARTS[0]; private scan!: SplatMesh; private setup = '';
+  /** A drone with the battery and tune from the settings. */
+  private build(): Simulator { const s = this.o.settings.now; this.setup = JSON.stringify([s.battery, s.tune, s.rates, s.pid, s.angleLimitDeg]); return new Simulator(this.world, tuneFrom(s), { battery: s.battery, crashDisarm: CRASH_DISARM }); }
+  /** Takes over changed settings. A new battery or tune means a new drone on the pad. */
+  private apply(): void {
+    const s = this.o.settings.now, pad = STARTS.find(p => p.id === s.start) ?? STARTS[0], old = this.setup, moved = pad !== this.pad; this.pad = pad; if (moved) this.signal.moveTo([pad.x, 1, pad.z]);
+    const now = JSON.stringify([s.battery, s.tune, s.rates, s.pid, s.angleLimitDeg]); if (now !== old) this.sim = this.build(); if (moved || now !== old) this.respawn();
+  }
+  /** False when the settings ask for the other version of the scan. */
+  fits(s: Settings): boolean { return tierFor(s) === this.tier; }
+  dispose(): void { this.stop(); this.paused.dispose(); this.osd.dispose(); this.scan.dispose(); this.analog.dispose(); this.flat.target.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); this.el.remove(); }
+  respawn(): void { const p = this.pad; this.sim.disarm(); let y = 1.2; while (y > 0 && this.world.sample(p.x, y, p.z) > 0.02) y -= 0.01; this.sim.place(p.x, y + 0.02, p.z, (p.yawDeg * Math.PI) / 180); this.signal.reset(); this.flightS = this.recordS = this.armedFor = 0; this.analog.faults.reset(); this.input.disarm(); }
+  /** display */ readonly osd = new OsdPicture(); private readonly strip = new GogglesStrip(); private readonly paused: PausePanel; private flightS = 0; private recordS = 0; private armedFor = 0; private clock = 0; private open = false;
+  get isPaused(): boolean { return this.open && !this.running; }
+  private readonly onKey = (e: KeyboardEvent): void => {
+    if (e.code === 'F3') { e.preventDefault(); this.panel.toggle(); } else if (e.code === 'Escape') { if (this.running) this.pause(); else if (!this.paused.counting) this.resume(); else this.paused.show(); } else if (e.code === 'KeyN' && !e.repeat && !(e.target as HTMLElement | null)?.matches?.('input')) { this.video.noise = !this.video.noise; this.panel.sync(); }
+  };
+  private readonly onHide = (): void => { if (document.hidden) this.pause(); };
+  /** Freezes the last picture and everything behind it. */
+  pause(): void { if (!this.running) return; this.running = false; this.renderer.setAnimationLoop(null); this.input.hold(); this.paused.show(); }
+  private resume(): void { const go = (): void => { this.paused.hide(); this.running = true; this.input.start(false); this.last = performance.now(); this.renderer.setAnimationLoop(this.frame); }; if (this.sim.fc.armed) this.paused.countdown(go); else go(); }
+  start(): void { if (this.open) return; this.open = this.running = true; document.addEventListener('visibilitychange', this.onHide); this.paused.hide(); this.el.hidden = false; this.wanted = true; this.apply(); this.input.start(); window.addEventListener('keydown', this.onKey); this.last = performance.now(); this.renderer.setAnimationLoop(this.frame); }
+  stop(): void { if (!this.open) return; this.open = this.running = false; document.removeEventListener('visibilitychange', this.onHide); this.paused.hide(); this.renderer.setAnimationLoop(null); window.removeEventListener('keydown', this.onKey); this.sim.disarm(); this.input.stop(); this.el.hidden = true; }
+
+  /** Resolves once the scan is really on screen: the first sort runs in a worker and can take a second on a busy computer. */
+  async drawn(timeoutMs = 8000): Promise<void> { for (const t0 = performance.now(); this.spark.activeSplats === 0 && performance.now() - t0 < timeoutMs;) await new Promise(r => setTimeout(r, 50)); await new Promise(r => setTimeout(r, 100)); }
+  private tell(t: string, seconds = 3): void { this.message = t; this.messageUntil = performance.now() + seconds * 1000; }
+  private readonly frame = (now: number): void => {
+    const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000)); this.last = now; this.frameMs += (dt * 1000 - this.frameMs) * 0.05;
+    const d = this.sim.drone, hits = this.pose ? [] : this.fly(now, dt); this.look(); const half = flatHalf(this.video.fovDeg), p = this.cam.position;
+    this.signal.update(dt, [p.x, p.y, p.z], rowMajor(this.cam), Math.atan(half.x), Math.atan(half.y), d.volts, hits, this.video);
+    this.clock += dt; this.recordS += dt; if (this.sim.fc.armed) { this.flightS += dt; this.armedFor += dt; } else this.armedFor = 0; this.letters(); this.draw(dt); this.panel.update(); const idle = !this.sim.fc.armed && !this.pose; say(this.hint, now < this.messageUntil ? this.message : idle ? this.waiting() : ''); this.hint.hidden = !this.hint.textContent;
+  };
+  private waiting(): string { if (this.sim.drone.crashed) return this.input.kind === 'touch' ? 'Crashed. Press Reset.' : 'Crashed. Press R, or your reset switch.'; return this.input.kind === 'radio' ? `${this.input.name}: flip your arm switch, or press Space` : this.input.kind === 'touch' ? 'Press Arm, then push the left stick up' : 'Space to arm, W to lift off'; }
+  private fly(now: number, dt: number): Contact[] {
+    const s = this.sim, d = s.drone, c = this.input.read(now, dt, 1 - d.mah / d.spec.capacityMah); s.fc.mode = c.mode; if (c.reset) { this.respawn(); this.wanted = c.arm === true; return []; }
+    if (c.arm && !this.wanted) { const no = s.arm(c.sticks.throttle); if (no) { this.tell(REFUSED[no] ?? no); this.input.disarm(); } } else if (!c.arm) s.disarm();
+    this.wanted = c.arm === true; const was = s.fc.armed, hits = s.advance(dt, c.sticks); if (was && !s.fc.armed) this.input.disarm(); return hits;
+  }
+  /** Camera from the drone, or from the fixed pose. */
+  private look(): void {
+    const c = this.cam, v = this.video, half = flatHalf(v.fovDeg); c.fov = (Math.atan(half.y) * 360) / Math.PI; c.updateProjectionMatrix();
+    if (this.pose) { const [x, y, z, yaw, pitch] = this.pose; c.position.set(x, y, z); c.rotation.set((pitch * Math.PI) / 180, (yaw * Math.PI) / 180, 0, 'YXZ'); c.updateMatrixWorld(); return; }
+    const p = this.sim.viewPos, q = this.sim.viewQ; c.quaternion.set(q[0], q[1], q[2], q[3]); c.position.set(CAMERA_AT[0], CAMERA_AT[1], CAMERA_AT[2]).applyQuaternion(c.quaternion); c.position.x += p[0]; c.position.y += p[1]; c.position.z += p[2];
+    c.quaternion.multiply(this.tilt.setFromAxisAngle(new THREE.Vector3(1, 0, 0), (v.tiltDeg * Math.PI) / 180)); c.updateMatrixWorld();
+  }
+  /** Fills in the flight display and the goggles strip. */
+  private letters(): void {
+    const s = this.sim, d = s.drone, g = this.signal, n = this.video.noise ? g.terms.total : 0, o = this.o.settings.now.osd, link = linkNumbers(g.distanceM, g.solidM, n), p = d.pos;
+    this.osd.draw(layout({ ...link, amps: d.amps, throttle: s.fc.armed ? s.fc.throttle : 0, armed: s.fc.armed, crashed: d.crashed, mode: s.fc.mode, mah: d.mah, capacityMah: d.spec.capacityMah, volts: d.volts, restVolts: d.restVolts, flightS: this.flightS, speedMs: Math.hypot(d.vel[0], d.vel[1], d.vel[2]), altitudeM: p[1], rollDeg: d.rollDeg, pitchDeg: d.pitchDeg, armedFor: this.armedFor }, o, this.clock % 0.6 < 0.4));
+    this.strip.el.hidden = !o.strip; if (o.strip) this.strip.draw({ noise: n, volts: d.volts, recordS: this.recordS, frameMs: this.frameMs });
+  }
+  private draw(dt: number): void { const v = this.video, noise = v.noise ? v.manual ?? this.signal.terms.total : null; this.analog.render(this.renderer, this.flat.render(this.scene, this.cam), noise, dt, v.fovDeg, v.fisheye, this.osd.texture); }
+}

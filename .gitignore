@@ -1,0 +1,8 @@
+node_modules/
+dist/
+# working files of the offline tools (gigabytes)
+tools/cache/
+# pictures made by other people, only used to compare against
+reference/
+*.log
+__pycache__/

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><title>Whoop sim debug viewer</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d10; color: #dfe7ee; font: 13px/1.5 system-ui, sans-serif }
+  canvas { display: block }
+  #hud { position: fixed; left: 10px; top: 10px; background: #0b0d10cc; padding: 8px 12px; border-radius: 6px; pointer-events: none; max-width: 460px }
+  #info { font-variant-numeric: tabular-nums } #warn { color: #ffc46b } kbd { background: #26303a; border-radius: 3px; padding: 0 5px }
+</style>
+</head>
+<body>
+<div id="hud"><div id="info">Loading the scan…</div><div id="warn"></div>
+<div><kbd>V</kbd> collision cubes &nbsp;<kbd>B</kbd> splat &nbsp;<kbd>N</kbd> slice, <kbd>[</kbd> <kbd>]</kbd> its height &nbsp;<kbd>1</kbd>–<kbd>6</kbd> views</div>
+<div><kbd>H</kbd> quality map at the slice height (yellow good, purple bad) &nbsp;<kbd>J</kbd> worst direction &nbsp;<kbd>T</kbd> tint the scan by quality</div>
+<div>Drag to look, <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to move, <kbd>Q</kbd><kbd>E</kbd> down and up, <kbd>Shift</kbd> faster</div></div>
+<script type="module" src="/src/debug/viewer.ts"></script>
+</body>
+</html>

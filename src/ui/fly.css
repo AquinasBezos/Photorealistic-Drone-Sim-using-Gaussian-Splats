@@ -1,0 +1,30 @@
+.fly { position: fixed; inset: 0; background: #000; display: grid; place-items: center; overflow: hidden; color: #e9f7cd; font: 400 17px/1.4 var(--body) }
+.fly-video { width: min(100vw, calc(100dvh * 4 / 3)); height: auto; aspect-ratio: 4 / 3; display: block }
+.fly-hint { position: absolute; left: 50%; bottom: 9%; transform: translateX(-50%); margin: 0; padding: 8px 20px; border-radius: 99px; background: #050902d9; font: 400 24px/1.2 var(--lcd); color: var(--lime); text-align: center; max-width: 92vw }
+.fly-exit { position: absolute; right: 16px; top: 16px; border: 0; cursor: pointer; padding: 9px 18px; border-radius: 99px; background: #14181acc; color: #dfe4e7; font: 600 13px/1.2 var(--display); box-shadow: 0 0 0 1px #ffffff2e }
+.fly-exit:hover { background: #2b3135 }
+.fly-touch { position: absolute; inset: 0; padding: 10px 14px 14px; pointer-events: none } .fly-touch .touch { height: 100%; padding: 0; align-items: flex-end; flex-wrap: nowrap; justify-content: space-between; opacity: .78 } .fly-touch .touch > * { pointer-events: auto } .fly-touch .touch-mid { grid-auto-flow: column; align-self: flex-start; order: 0; flex: none } .fly-touch:empty { display: none }
+.fly:has(.touch) .fly-hint { bottom: auto; top: 34%; font-size: 20px }
+
+.np { position: absolute; left: 14px; top: 14px; width: 330px; max-height: calc(100dvh - 28px); overflow-y: auto; padding: 14px 16px 16px; border-radius: 20px; background: #070c04eb; box-shadow: 0 0 0 1px #b8f52a40; display: grid; gap: 7px; font-size: 15px }
+.np h2 { margin: 0; font: 600 15px/1.2 var(--display); color: #f3ffd9 } .np-info { margin: 0; min-height: 4.2em; color: #b5c99a }
+.np-row { display: grid; grid-template-columns: 124px minmax(0, 1fr) 52px; gap: 10px; align-items: center } .np-row > :last-child { text-align: right; font: 400 19px/1 var(--lcd); color: var(--lime) } .np-total { font-weight: 600; color: #f3ffd9; padding-bottom: 6px; border-bottom: 1px solid #b8f52a33 }
+.np-bar { height: 10px; border-radius: 99px; background: #000; box-shadow: 0 0 0 1px #b8f52a33; overflow: hidden } .np-bar i { display: block; height: 100%; width: 0; background: var(--lime) } .np-total .np-bar i { background: var(--blue) }
+.np-check { display: flex; gap: 10px; align-items: center; cursor: pointer } .np-check input { width: 18px; height: 18px; accent-color: #9ad60d } .np input[type='range']:disabled { opacity: .4 }
+.np button { justify-self: start; border: 0; cursor: pointer; padding: 7px 16px; border-radius: 99px; background: #26331a; color: #e9f7cd; font: 600 12px/1.2 var(--display) }
+
+.loading { position: fixed; inset: 0; z-index: 5; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center; background: #040601; color: #f3ffd9; font: 600 20px/1.4 var(--display) } .loading .hold { width: min(320px, 70vw) }
+
+/* picture and goggles strip */
+.fly-stage { position: relative; width: min(100vw, calc(100dvh * 4 / 3)); aspect-ratio: 4 / 3; container-type: inline-size } .fly-stage .fly-video { width: 100%; height: 100% }
+.goggles { position: absolute; left: 2.6%; right: 2.6%; bottom: 1.6%; display: flex; justify-content: space-between; align-items: center; font: 600 clamp(13px, 2.1cqw, 20px)/1 var(--body); color: #fff; text-shadow: 0 0 3px #000, 0 1px 2px #000; pointer-events: none; font-variant-numeric: tabular-nums }
+.goggles span { display: inline-flex; align-items: center; gap: .35em } .goggles .g-right { gap: 1.1em } .gi { height: 1.1em; fill: #fff; filter: drop-shadow(0 0 2px #000) } .gi .off { opacity: .28 } .gi.rec { fill: #ff5a4d }
+.fly .fly-hint { bottom: 19% } 
+
+/* pause */
+.pause { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: #04060266 }
+.pause-box { position: relative; width: 400px; max-width: 94vw; padding: 34px 50px 46px } .pause-box h2 { position: relative; margin: 0 0 16px 52px; font: 800 21px/1.2 var(--display); color: #f2f6f7; text-shadow: 0 2px 3px #000b }
+.pause-keys { position: relative; display: grid; gap: 11px; padding: 18px 20px 20px; border-radius: 8px 44px 12px 44px; background: radial-gradient(90% 70% at 50% 0, #21350c, #0d1507 60%, var(--well)); box-shadow: inset 0 0 0 1px #b8f52a2e, inset 0 0 30px #000c, 0 0 0 3px #0b0e0f, 0 1px 0 4px #ffffff4d }
+.count { font: 800 120px/1 var(--display); color: #f1ffd2; text-shadow: 0 0 30px #b8f52a, 0 4px 14px #000 }
+@media (max-width: 620px) { .fly:has(.touch) .fly-hint { top: 22%; white-space: nowrap } .fly-touch .touch-mid { position: absolute; left: 12px; top: 10px } }
+@media (max-height: 460px) { .pause-box { width: 560px; padding: 26px 46px 38px } .pause-box h2 { margin-bottom: 8px } .pause-keys { grid-template-columns: 1fr 1fr; gap: 9px } }

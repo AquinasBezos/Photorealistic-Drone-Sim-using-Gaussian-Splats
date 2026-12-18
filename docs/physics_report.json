@@ -1,0 +1,17 @@
+{
+  "hover": "stick 28.5 %, motor 32.4 %, 4.1 A, height error 0.1 cm",
+  "topSpeed": "79.0 km/h flown, 79.9 from the force balance, target 80; tilt 37 deg, climb -0.01 m/s",
+  "Betaflight 4.5 defaults, roll step": "670 of 670 deg/s, 90 % after 38 ms, overshoot 4.3 %, ripple 1.1 deg/s; after release: rebound 1.9 %, left over 0.9 deg/s",
+  "Betaflight 4.5 defaults, pitch step": "670 of 670 deg/s, 90 % after 42 ms, overshoot 7.2 %, ripple 1.3 deg/s; after release: rebound 2.9 %, left over 0.7 deg/s",
+  "Betaflight 4.5 defaults, yaw step": "670 of 670 deg/s, 90 % after 25 ms, overshoot 4.4 %, ripple 0.4 deg/s; after release: rebound 4.0 %, left over 16.1 deg/s",
+  "Forum tune (unofficial), roll step": "670 of 670 deg/s, 90 % after 38 ms, overshoot 4.4 %, ripple 0.5 deg/s; after release: rebound 1.8 %, left over 1.2 deg/s",
+  "Forum tune (unofficial), pitch step": "670 of 670 deg/s, 90 % after 46 ms, overshoot 2.8 %, ripple 0.8 deg/s; after release: rebound 2.0 %, left over 1.2 deg/s",
+  "Forum tune (unofficial), yaw step": "670 of 670 deg/s, 90 % after 21 ms, overshoot 3.7 %, ripple 0.4 deg/s; after release: rebound 3.3 %, left over 12.7 deg/s",
+  "level": "within 5 deg after 433 ms, overshoot 0.0 deg, 0.3 deg after 1 s",
+  "propWash": "largest tilt 0.0 deg hovering, 3.6 deg sinking at 6.8 m/s",
+  "battery": "full throttle from full: 3.15 V, recovers to 4.31 V",
+  "tumble": "600 rad/s tumble, 0.25 s: momentum 87.3 % left (drag takes the rest), axis drifted 0.0 deg",
+  "drop": "1 m drop hits at 4.6 m/s, rests 24.5 mm up, moving 2.2 mm/s",
+  "tunnel": "400 launches at 30 m/s: centre never closer than 2.2 cm to a surface, 0 bad states",
+  "fuzz": "10 min: 0 bad states, 1405 impacts, fastest 45 km/h, centre never closer than 2.1 cm; 1.5 % of one core in real time"
+}
