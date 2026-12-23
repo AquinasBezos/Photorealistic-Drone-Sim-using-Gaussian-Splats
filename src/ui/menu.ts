@@ -14,6 +14,7 @@ import { Holo } from './holo.ts';
 
 export type Page = 'home' | 'fly' | 'settings' | 'controls' | 'credits';
 export interface MenuOptions { settings: SettingsStore; profiles: ProfileStore; onFly: () => void; onRadio: () => void; page?: Page; /** opened from a paused flight: offer the way back */ flying?: boolean; /** play the switch-on sequence */ boot?: boolean }
+/** The society's site. A full address, so it also works from the copy on GitHub Pages. */ const CUDS_HOME = 'https://cuds.soc.srcf.net/';
 const TITLES: Record<Exclude<Page, 'home'>, string> = { fly: 'Fly', settings: 'Settings', controls: 'Controls', credits: 'Credits' };
 
 /** Where everything on the home screen goes. The chrome and the buttons use the same numbers, so they always meet. */
@@ -53,7 +54,7 @@ export class MainMenu {
     this.o = o; const go = (p: Page) => () => this.open(p);
     this.buttons = [fang('Fly', 'Start point and battery', true, go('fly')), fang('Radio setup', 'Connect your transmitter', false, () => o.onRadio()), fang('Settings', 'Rates, camera, noise', false, go('settings')), fang('Controls', 'Keys and switches', false, go('controls')), fang('Credits', 'Sources and licences', false, go('credits'))];
     this.eye = h('div.eye', {}, this.holo.canvas); for (let i = 0; i < 8; i++) this.eqBars.push(h('i'));
-    this.home = h('section.home', {}, h('header.brand', {}, h('h1', {}, 'Dyson Centre FPV'), h('p', {}, 'Meteor75 Pro simulator')), this.eye, h('nav.fangs', { 'aria-label': 'Main menu' }, ...this.buttons), h('div.eqs', { 'aria-hidden': 'true' }, h('div', {}, ...this.eqBars), this.eqNote), this.ticker);
+    this.home = h('section.home', {}, h('header.brand', {}, h('a.brand-logo', { href: CUDS_HOME, title: 'CUDS home page', 'aria-label': 'CUDS home page' }, h('img', { src: 'assets/cuds.webp', alt: '', width: 256, height: 256 })), h('div', {}, h('h1', {}, 'Dyson Centre FPV'), h('p', {}, 'Meteor75 Pro simulator'))), this.eye, h('nav.fangs', { 'aria-label': 'Main menu' }, ...this.buttons), h('div.eqs', { 'aria-hidden': 'true' }, h('div', {}, ...this.eqBars), this.eqNote), this.ticker);
     this.sheet = h('section.sheet', { hidden: true }, h('header', {}, this.title, this.strip), this.well, this.foot);
     this.el = h('main.menu', { 'data-page': 'home', onpointerdown: () => this.skipBoot() }, this.home, this.sheet); host.append(this.el); window.addEventListener('keydown', this.key);
     this.chrome = [new Chrome(this.home, hero), new Chrome(this.sheet, (w, hh) => frame(w, hh, frameScale(w, hh))), new Chrome(this.sheet, (w, hh) => frameOrbs(w, hh, frameScale(w, hh)), true)];
