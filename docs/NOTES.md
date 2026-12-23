@@ -145,3 +145,10 @@ Everything in `public/assets` now comes from round 7 (`C:\gs\dyson\r7`), same ax
 - Not modelled: props blocked by the ground or by objects. A real drone can fail to flip on carpet or against a wall; this one is limited only by its hull hitting things.
 - How far to push, measured on the hall floor (5 start points, 3 headings, both ways, 30 flips each, 1.2 s to settle): up to 50 % never flips it, 60-65 % ends upright 30/30 for any hold from 0.3 to 1 s, full stick mostly rolls it on round to its back again. Keys therefore push 63 %, scaled up as the battery empties; with 80 % used the key has to be held about 0.5 s.
 - Tests: `tests/turtle.test.ts` (four directions, two headings) and the flight test.
+
+## Throttle curve (23 Dec 2026)
+- Why: 44.5 g on the maker's thrust table hovers at 32 % motor, 28 % stick. A pilot of a real tiny whoop found lift-off far too low. The table is a motor on a stand; losses in the frame and ducts are unknown, so the physics was left alone and the stick changed.
+- Betaflight 4.5.5 is a straight line by default (thr_mid 50, thr_expo 0, thrust_linear 0), and its curve cannot move the hover point. `src/sim/throttle.ts` is this project's own: two cubic halves through (hover stick, hover throttle), full stick still full power. Settings > Throttle: Hover at 30-70 % (45, ESTIMATE), softness 0-80 % (30, ESTIMATE).
+- Measured at 70 % battery: hover moves from 29.5 % of raw stick to 48.1 % (45 % on the display); 10 % of stick changes climb about 27 % less.
+- Also copied: the lowest 5 % of the stick does nothing (min_check 1050, `rc.c` 717) and the display shows the stick, not the mixer output (`core.c` calculateThrottlePercent).
+- Keys aim at a throttle value, so W and S feel as before. `TUNE_DEFAULT` has no curve: the physics tests still fly the straight line.

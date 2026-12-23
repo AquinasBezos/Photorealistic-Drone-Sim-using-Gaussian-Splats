@@ -79,10 +79,14 @@ export const BATTERY_SAG_V = 3.3;   // brief: heavy sag below this, under load
 
 export interface AxisPid { P: number; I: number; D: number; F: number; Dmin: number }
 export interface Rates { center: number; max: number; expo: number }
+/** hover: stick position that hovers, 0..1 as the flight display shows it. soft: 0..0.8, how much gentler the stick is around it */
+export interface ThrottleShape { hover: number; soft: number }
+/** ESTIMATE, by feel. The maker's thrust table alone hovers at about 28 %, lower than pilots of real whoops expect. */
+export const THROTTLE_DEFAULT: ThrottleShape = { hover: 0.45, soft: 0.3 };
 export interface Tune {
   name: string; roll: AxisPid; pitch: AxisPid; yaw: AxisPid; rates: { roll: Rates; pitch: Rates; yaw: Rates };
   angleLimitDeg: number; levelP: number; levelF: number; idle: number; tpaRate: number;
-  dtermDynHz: [number, number]; dtermLpf2Hz: number; gyroDynHz: [number, number] | null; ffSmooth: number; ffJitter: number;
+  dtermDynHz: [number, number]; dtermLpf2Hz: number; gyroDynHz: [number, number] | null; ffSmooth: number; ffJitter: number; /** without it the stick goes straight to the mixer */ throttle?: ThrottleShape;
 }
 const actual: Rates = { center: 70, max: 670, expo: 0 }; // controlrate_profile.c:44-57
 /** Betaflight 4.5.5 defaults. https://github.com/betaflight/betaflight/blob/4adbd3ef7cb546947600e5f747bd5453c9573063/src/main/flight/pid.c#L121-L230 */

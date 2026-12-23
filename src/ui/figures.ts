@@ -55,9 +55,11 @@ export class CurveFigure {
       s('text', { x: 95, y: 187, class: 'c-label', 'text-anchor': 'middle' }, 'stick'), s('text', { x: 10, y: 95, class: 'c-label', 'text-anchor': 'middle', transform: 'rotate(-90 10 95)' }, 'output'));
   }
   set(f: (x: number) => number): void { let d = ''; for (let i = 0; i <= 160; i++) d += `${i ? 'L' : 'M'}${15 + i} ${(95 - 80 * f(i / 80 - 1)).toFixed(2)}`; this.path.setAttribute('d', d); }
-  live(x: number, y: number): void {
+  live(x: number, y: number): void { this.mark(x, y, `${Math.round(x * 100) + 0} in, ${Math.round(y * 100) + 0} out`); }
+  /** the dot, with any text */
+  mark(x: number, y: number, t: string): void {
     this.dot.setAttribute('cx', String(95 + 80 * x)); this.dot.setAttribute('cy', String(95 - 80 * y));
-    const t = `${Math.round(x * 100) + 0} in, ${Math.round(y * 100) + 0} out`; if (this.read.textContent !== t) this.read.textContent = t;
+    if (this.read.textContent !== t) this.read.textContent = t;
   }
 }
 

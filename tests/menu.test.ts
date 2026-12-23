@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
 import { STARTS } from '../src/config/flight.ts';
-import { TUNE_DEFAULT, TUNE_FORUM } from '../src/config/quad.ts';
+import { THROTTLE_DEFAULT, TUNE_DEFAULT, TUNE_FORUM } from '../src/config/quad.ts';
 import { RANGES, SettingsStore, cleanSettings, defaults, tuneFrom } from '../src/config/settings.ts';
 import { blade } from '../src/ui/chrome.ts';
 import { COLS, OSD_W, OsdPicture, ROWS, SYM, layout, warning, type OsdState } from '../src/render/osd.ts';
@@ -17,7 +17,7 @@ describe('settings', () => {
     expect(s.angleLimitDeg).toBe(RANGES.angleLimitDeg.max); expect(s.rates.roll.max).toBeGreaterThanOrEqual(s.rates.roll.center); expect(s.rates.roll.expo).toBe(0); expect(s.pid.yaw.P).toBe(RANGES.P.min); expect(s.video.bad).toBeLessThan(s.video.good); expect(s.video.manual).toBeNull(); expect(s.video.noise).toBe(false);
   });
   it('comes back after saving, and says so when it cannot save', () => { const k = kv(), a = new SettingsStore(k); a.now.start = 'doors'; a.now.rates.yaw.max = 500; a.save(); expect(new SettingsStore(k).now).toEqual(a.now); const b = new SettingsStore(null); b.save(); expect(b.persistent).toBe(false); });
-  it('leaves the tested tune untouched by default', () => { expect(tuneFrom(defaults())).toEqual(TUNE_DEFAULT); const f = cleanSettings({ tune: 'forum' }); expect(tuneFrom(f)).toEqual({ ...TUNE_FORUM }); expect(new FlightController(tuneFrom(f), 1 / 2000)).toBeTruthy(); });
+  it('changes only the throttle curve of the tested tune by default', () => { const throttle = THROTTLE_DEFAULT; expect(tuneFrom(defaults())).toEqual({ ...TUNE_DEFAULT, throttle }); const f = cleanSettings({ tune: 'forum' }); expect(tuneFrom(f)).toEqual({ ...TUNE_FORUM, throttle }); expect(new FlightController(tuneFrom(f), 1 / 2000)).toBeTruthy(); });
   it('starts on the analog link and keeps a chosen digital one', () => { expect(defaults().video.link).toBe('analog'); expect(cleanSettings({ video: { link: 'digital' } }).video.link).toBe('digital'); expect(cleanSettings({ video: { link: 'smoke' } }).video.link).toBe('analog'); });
   it('scales D min with D', () => { const s = defaults(); s.pid.roll.D = 20; expect(tuneFrom(s).roll.Dmin).toBe(15); });
 });

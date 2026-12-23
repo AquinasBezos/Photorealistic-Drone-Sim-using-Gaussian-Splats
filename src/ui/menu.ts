@@ -1,10 +1,11 @@
 import { Pacer } from '../render/pacer.ts';
 import { STARTS, type StartPad } from '../config/flight.ts';
 import { BATTERIES, type BatteryId, type Rates } from '../config/quad.ts';
-import { AXES, GAINS, RANGES, TUNES, defaults, pidOf, type AxisName, type Range, type SettingsStore, type TuneId } from '../config/settings.ts';
+import { AXES, GAINS, RANGES, TUNES, defaults, pidOf, shapeOf, type AxisName, type Range, type SettingsStore, type TuneId } from '../config/settings.ts';
 import { PadSource } from '../input/pads.ts';
 import type { ProfileStore } from '../input/profile.ts';
 import { actualRate } from '../sim/fc.ts';
+import { LINEAR_HOVER, ThrottleCurve } from '../sim/throttle.ts';
 import { Chrome, blade, claw, collar, frame, frameOrbs, frameScale, metal, orb, tube, type Spine } from './chrome.ts';
 import { h, s, say } from './dom.ts';
 import { CurveFigure } from './figures.ts';
@@ -113,6 +114,11 @@ export class MainMenu {
       rates: ['Rates', () => [h('p.lead', {}, 'How fast the drone turns for a given stick. Used in acro; in angle mode only yaw uses its rate directly.'), h('div.cols', {}, ...AXES.map(a => {
         const r: Rates = st.rates[a], fig = new CurveFigure(`${name(a)} stick against turn rate`), draw = (): void => fig.set(x => actualRate(x, r) / Math.max(r.max, 1)); draw();
         return h('div', {}, h('h3', {}, name(a)), fig.el, this.slider('Centre', RANGES.center, () => r.center, v => { r.center = Math.min(v, r.max); }, draw), this.slider('Full stick', RANGES.max, () => r.max, v => { r.max = Math.max(v, r.center); }, draw), this.slider('Expo', RANGES.expo, () => r.expo, v => { r.expo = v; }, draw)); })), redo(() => { for (const a of AXES) Object.assign(st.rates[a], d.rates[a]); })]],
+      throttle: ['Throttle', () => {
+        const T = st.throttle, fig = new CurveFigure('Throttle stick against motor power'), draw = (): void => { const c = new ThrottleCurve(shapeOf(st)); fig.set(x => 2 * c.at((x + 1) / 2) - 1); fig.mark(2 * c.hover - 1, 2 * LINEAR_HOVER - 1, `hover ${Math.round(c.hover * 100)} %`); }; draw();
+        return [h('p.lead', {}, 'To match your own drone, hover it and read the throttle number in your goggles. Set Hover at to that. 30 % is almost the straight line Betaflight starts with. Full stick is always full power.'),
+          h('div.cols', {}, h('div', {}, fig.el, this.slider('Hover at', RANGES.hover, () => T.hover, v => { T.hover = v; }, draw), this.slider('Softness around hover', RANGES.soft, () => T.soft, v => { T.soft = v; }, draw))), redo(() => { Object.assign(T, d.throttle); })];
+      }],
       pid: ['PIDs', () => [h('p.lead', {}, 'Advanced. Too much P or D shakes, too little wanders.'), h('label.field', {}, 'Starting tune', this.choice<TuneId>([['betaflight', TUNES.betaflight.name], ['forum', TUNES.forum.name]], () => st.tune, v => { st.tune = v; const p = pidOf(TUNES[v]); for (const a of AXES) Object.assign(st.pid[a], p[a]); show('pid'); })),
         h('div.cols', {}, ...AXES.map(a => h('div', {}, h('h3', {}, name(a)), ...GAINS.map(g => this.slider({ P: 'P', I: 'I', D: 'D', F: 'Feedforward' }[g], RANGES[g], () => st.pid[a][g], v => { st.pid[a][g] = v; }))))), this.slider('Angle mode limit', RANGES.angleLimitDeg, () => st.angleLimitDeg, v => { st.angleLimitDeg = v; }), redo(() => { st.tune = 'betaflight'; for (const a of AXES) Object.assign(st.pid[a], d.pid[a]); st.angleLimitDeg = d.angleLimitDeg; })]],
       camera: ['Camera', () => [h('p.lead', {}, 'More tilt suits faster flying. The real drone has 20 and 30 degree mounts.'), vid('Camera tilt', 'tiltDeg'), vid('Field of view', 'fovDeg'), vid('Fisheye', 'fisheye'), redo(() => { V.tiltDeg = d.video.tiltDeg; V.fovDeg = d.video.fovDeg; V.fisheye = d.video.fisheye; })]],

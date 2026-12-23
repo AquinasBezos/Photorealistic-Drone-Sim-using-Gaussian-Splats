@@ -1,5 +1,6 @@
 import { PROPULSION, type AxisPid, type Rates, type Tune } from '../config/quad.ts';
 import { clamp, PT } from './filters.ts';
+import { ThrottleCurve } from './throttle.ts';
 
 /**
  * Flight controller modelled on Betaflight 4.5.5 (formulas and constants read from the source, code written for this project).
@@ -52,11 +53,11 @@ const flipCurve = (x: number): number => FLIP.linear * x + x ** 3 * (1 - FLIP.li
 
 export class FlightController {
   readonly tune: Tune; readonly axes: Axis[]; readonly motors = new Float64Array(4); readonly motorMix = new Float64Array(4);
-  armed = false; mode: FlightMode = 'angle'; /** the switch asks for turtle mode */ turtle = false; /** armed in turtle mode: the motors run backwards until the drone is disarmed */ flipping = false; airmode = true; mixRange = 0; throttle = 0; private thrRaw = 0;
+  armed = false; mode: FlightMode = 'angle'; /** the switch asks for turtle mode */ turtle = false; /** armed in turtle mode: the motors run backwards until the drone is disarmed */ flipping = false; airmode = true; mixRange = 0; throttle = 0; private thrRaw = 0; readonly curve: ThrottleCurve | null; /** raw throttle stick, 0..1 */ stick = 0;
   private readonly dt: number; private readonly thrLpf: PT; private readonly boostLpf: PT; private readonly agLpf: PT; private agPrev = 0;
   private yawSet = 0; private readonly target = [0, 0]; private lpfTick = 0;
   constructor(tune: Tune, dt: number) {
-    this.tune = tune; this.dt = dt; this.axes = [new Axis(tune.roll, tune.rates.roll, tune, dt), new Axis(tune.pitch, tune.rates.pitch, tune, dt), new Axis(tune.yaw, tune.rates.yaw, tune, dt)];
+    this.tune = tune; this.dt = dt; this.curve = tune.throttle ? new ThrottleCurve(tune.throttle) : null; this.axes = [new Axis(tune.roll, tune.rates.roll, tune, dt), new Axis(tune.pitch, tune.rates.pitch, tune, dt), new Axis(tune.yaw, tune.rates.yaw, tune, dt)];
     this.thrLpf = new PT(3, 30, dt); this.boostLpf = new PT(1, BOOST_HZ, dt); this.agLpf = new PT(2, 5, dt);
   }
   reset(): void { for (const a of this.axes) a.reset(); this.thrLpf.reset(); this.boostLpf.reset(); this.agLpf.reset(); this.motors.fill(0); this.thrRaw = this.throttle = this.agPrev = this.mixRange = this.yawSet = 0; this.target[0] = this.target[1] = 0; }
@@ -77,7 +78,7 @@ export class FlightController {
   /** One radio packet. `interval` is the time since the last one, s. Feedforward as in rc.c calculateFeedforward. */
   onPacket(s: Sticks, interval: number): void {
     const rate = 1 / clamp(interval, 0.001, 0.1), v = [clamp(s.roll, -1, 1), clamp(s.pitch, -1, 1), clamp(s.yaw, -1, 1)], smooth = 1 - this.tune.ffSmooth / 100;
-    this.thrRaw = clamp(s.throttle, 0, 1);
+    this.stick = clamp(s.throttle, 0, 1); this.thrRaw = this.curve ? this.curve.fromStick(this.stick) : this.stick;
     const cut = Math.max(15, rate * 1.5 / (1 + 30 / 10)); this.thrLpf.setCutoff(cut); // rc.c:303-310, 384
     for (let i = 0; i < 3; i++) {
       const a = this.axes[i], x = Number.isFinite(v[i]) ? v[i] : 0, set = actualRate(x, a.rates), abs = Math.abs(x - a.prevStick) * 500; a.prevStick = x;

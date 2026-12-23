@@ -15,6 +15,7 @@ import { DistanceField, loadGrid } from '../sim/grid.ts';
 import { QualityField } from '../sim/quality.ts';
 import { linkNumbers, SignalModel } from '../sim/signal.ts';
 import { Simulator } from '../sim/simulator.ts';
+import { shownThrottle } from '../sim/throttle.ts';
 import { h, say } from '../ui/dom.ts';
 import { GogglesStrip } from '../ui/goggles.ts';
 import { NoisePanel } from '../ui/noisePanel.ts';
@@ -52,11 +53,11 @@ export class Flight {
   }
   /** start pad in use */ pad: StartPad = STARTS[0]; private scan!: SplatMesh; private setup = '';
   /** A drone with the battery and tune from the settings. */
-  private build(): Simulator { const s = this.o.settings.now; this.setup = JSON.stringify([s.battery, s.tune, s.rates, s.pid, s.angleLimitDeg]); return new Simulator(this.world, tuneFrom(s), { battery: s.battery, crashDisarm: CRASH_DISARM }); }
+  private build(): Simulator { const s = this.o.settings.now; this.setup = JSON.stringify([s.battery, s.tune, s.rates, s.pid, s.angleLimitDeg, s.throttle]); return new Simulator(this.world, tuneFrom(s), { battery: s.battery, crashDisarm: CRASH_DISARM }); }
   /** Takes over changed settings. A new battery or tune means a new drone on the pad. */
   private apply(): void {
     const s = this.o.settings.now, pad = STARTS.find(p => p.id === s.start) ?? STARTS[0], old = this.setup, moved = pad !== this.pad; this.pad = pad; if (moved) this.signal.moveTo([pad.x, 1, pad.z]);
-    const now = JSON.stringify([s.battery, s.tune, s.rates, s.pid, s.angleLimitDeg]); if (now !== old) this.sim = this.build(); if (moved || now !== old) this.respawn();
+    const now = JSON.stringify([s.battery, s.tune, s.rates, s.pid, s.angleLimitDeg, s.throttle]); if (now !== old) this.sim = this.build(); if (moved || now !== old) this.respawn();
   }
   /** False when the settings ask for the other version of the scan. */
   fits(s: Settings): boolean { return tierFor(s) === this.tier; }
@@ -94,6 +95,7 @@ export class Flight {
   private fly(now: number, dt: number): Contact[] {
     const s = this.sim, d = s.drone, c = this.input.read(now, dt, 1 - d.mah / d.spec.capacityMah); s.fc.select(c.mode); if (c.reset) { this.respawn(); this.wanted = c.arm === true; return []; }
     if (c.arm && !this.wanted) { const no = s.arm(c.sticks.throttle); if (no) { this.tell(REFUSED[no] ?? no); this.input.disarm(); } else this.messageUntil = 0; } else if (!c.arm) s.disarm();
+    if (this.input.kind === 'keyboard' && s.fc.curve) c.sticks.throttle = s.fc.curve.toStick(c.sticks.throttle); /* keys aim at a throttle, not at a stick position */
     this.wanted = c.arm === true; const was = s.fc.armed, hits = s.advance(dt, c.sticks); if (was && !s.fc.armed) this.input.disarm(); return hits;
   }
   /** Camera from the drone, or from the fixed pose. */
@@ -111,7 +113,7 @@ export class Flight {
   /** Fills in the flight display and the goggles strip. */
   private letters(): void {
     const s = this.sim, d = s.drone, g = this.signal, n = this.noise ?? 0, o = this.o.settings.now.osd, link = linkNumbers(g.distanceM, g.solidM, n), p = d.pos;
-    this.osd.draw(layout({ ...link, amps: d.amps, throttle: s.fc.armed ? s.fc.throttle : 0, armed: s.fc.armed, crashed: d.crashed, mode: s.fc.mode, turtle: s.fc.flipping ? 'active' : s.fc.turtle ? 'ready' : 'off', mah: d.mah, capacityMah: d.spec.capacityMah, volts: d.volts, restVolts: d.restVolts, flightS: this.flightS, speedMs: Math.hypot(d.vel[0], d.vel[1], d.vel[2]), altitudeM: p[1], rollDeg: d.rollDeg, pitchDeg: d.pitchDeg, armedFor: this.armedFor }, o, this.clock % 0.6 < 0.4));
+    this.osd.draw(layout({ ...link, amps: d.amps, throttle: shownThrottle(s.fc.stick), armed: s.fc.armed, crashed: d.crashed, mode: s.fc.mode, turtle: s.fc.flipping ? 'active' : s.fc.turtle ? 'ready' : 'off', mah: d.mah, capacityMah: d.spec.capacityMah, volts: d.volts, restVolts: d.restVolts, flightS: this.flightS, speedMs: Math.hypot(d.vel[0], d.vel[1], d.vel[2]), altitudeM: p[1], rollDeg: d.rollDeg, pitchDeg: d.pitchDeg, armedFor: this.armedFor }, o, this.clock % 0.6 < 0.4));
     const strip = o.strip && this.video.link === 'digital'; this.strip.el.hidden = !strip; if (strip) this.strip.draw({ noise: n, volts: d.volts, recordS: this.recordS, frameMs: this.frameMs });
   }
   /** how broken the picture is, 0..1, or null for the clean picture */ private get noise(): number | null { const v = this.video; return v.noise ? v.manual ?? this.signal.terms.total : null; }
