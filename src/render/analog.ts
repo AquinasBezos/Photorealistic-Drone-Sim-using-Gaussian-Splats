@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { FIELD_HZ, FRAME_H, FRAME_W } from '../config/video.ts';
+import { FIELD_HZ, FRAME_H, FRAME_W, type LinkKind } from '../config/video.ts';
 import { Rng, clamp } from '../sim/filters.ts';
+import { DigitalLink } from './digital.ts';
 
 const VERT = 'out vec2 u; void main() { u = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 
@@ -104,9 +105,9 @@ export class SyncFaults {
 /** Half the width and height of the flat render at distance 1, for a lens with this diagonal field of view. */
 export function flatHalf(fovDeg: number): { x: number; y: number } { const t = Math.tan((clamp(fovDeg, 40, 160) * Math.PI) / 360), d = Math.hypot(FRAME_W, FRAME_H); return { x: (t * FRAME_W) / d, y: (t * FRAME_H) / d }; }
 
-/** Takes the flat render and puts the finished analog picture on the canvas. */
+/** Takes the flat render and puts the finished picture on the canvas: through the lens, then over the analog or the digital link. */
 export class AnalogVideo {
-  readonly faults = new SyncFaults(); private clock = 0;
+  readonly faults = new SyncFaults(); private clock = 0; private digital: DigitalLink | null = null;
   private readonly quad: THREE.Mesh; private readonly scene = new THREE.Scene(); private readonly cam = new THREE.Camera(); private readonly lens: THREE.ShaderMaterial; private readonly signal: THREE.ShaderMaterial; private readonly mid: THREE.WebGLRenderTarget;
   constructor() {
     const d = Math.hypot(FRAME_W, FRAME_H), mat = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>): THREE.ShaderMaterial => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false });
@@ -116,11 +117,15 @@ export class AnalogVideo {
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.lens); this.quad.frustumCulled = false; this.scene.add(this.quad);
   }
   /** noise: 0..1, or null for the clean camera picture */
-  render(r: THREE.WebGLRenderer, flat: THREE.Texture, noise: number | null, dt: number, fovDeg: number, fisheye: number, osd: THREE.Texture | null = null): void {
+  render(r: THREE.WebGLRenderer, flat: THREE.Texture, noise: number | null, dt: number, fovDeg: number, fisheye: number, osd: THREE.Texture | null = null, link: LinkKind = 'analog'): void {
     this.clock += dt; const L = this.lens.uniforms, S = this.signal.uniforms; L.t.value = flat; L.halfAngle.value = (clamp(fovDeg, 40, 160) * Math.PI) / 360; L.fisheye.value = fisheye; L.osd.value = osd; L.show.value = osd ? 1 : 0; L.keep.value = noise === null ? 0 : 1;
+    if (noise !== null && link === 'digital') {
+      const d = this.digital ??= new DigitalLink(VERT, FRAME_W, FRAME_H), pass = (m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null): void => { this.quad.material = m; r.setRenderTarget(to); r.render(this.scene, this.cam); }; L.show.value = 0; // the goggles add the letters after the link
+      pass(this.lens, d.input); d.render(pass, noise, this.clock, osd); return;
+    }
     this.quad.material = this.lens; r.setRenderTarget(noise === null ? null : this.mid); r.render(this.scene, this.cam); r.setRenderTarget(null); if (noise === null) return;
     this.faults.update(dt, noise); S.n.value = noise; S.roll.value = this.faults.roll; S.cut.value = this.faults.cut; S.field.value = Math.floor(this.clock * FIELD_HZ) % 100000;
     this.quad.material = this.signal; r.render(this.scene, this.cam);
   }
-  dispose(): void { this.lens.dispose(); this.signal.dispose(); this.mid.dispose(); this.quad.geometry.dispose(); }
+  dispose(): void { this.lens.dispose(); this.signal.dispose(); this.mid.dispose(); this.digital?.dispose(); this.quad.geometry.dispose(); }
 }

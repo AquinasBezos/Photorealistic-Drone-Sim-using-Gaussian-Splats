@@ -42,7 +42,7 @@ export function cleanSettings(raw: unknown): Settings {
   s.start = pick(r.start, STARTS.map(p => p.id), s.start); s.battery = pick(r.battery, Object.keys(BATTERIES) as BatteryId[], s.battery); s.tune = pick(r.tune, ['betaflight', 'forum'], s.tune); s.tier = pick(r.tier, ['auto', 'full', 'light'], s.tier); s.fps = pick(r.fps, ['60', '120', 'max'], s.fps); s.audio.on = flag(u.on, true); for (const k of ['volume', 'motors', 'hiss'] as const) s.audio[k] = num(u[k], RANGES.percent, s.audio[k]); s.pid = pidOf(TUNES[s.tune]);
   for (const a of AXES) { const ra = obj(obj(r.rates)[a]), pa = obj(obj(r.pid)[a]), t = s.rates[a]; t.center = num(ra.center, RANGES.center, t.center); t.max = Math.max(t.center, num(ra.max, RANGES.max, t.max)); t.expo = num(ra.expo, RANGES.expo, t.expo); for (const g of GAINS) s.pid[a][g] = num(pa[g], RANGES[g], s.pid[a][g]); }
   s.angleLimitDeg = num(r.angleLimitDeg, RANGES.angleLimitDeg, s.angleLimitDeg);
-  for (const k of ['fovDeg', 'fisheye', 'tiltDeg', 'good', 'bad', 'most', 'floor'] as const) s.video[k] = num(v[k], RANGES[k], s.video[k]); if (s.video.bad > s.video.good - 1) s.video.bad = s.video.good - 1; s.video.noise = flag(v.noise, true); // a fixed strength is for tuning only and is never kept
+  for (const k of ['fovDeg', 'fisheye', 'tiltDeg', 'good', 'bad', 'most', 'floor'] as const) s.video[k] = num(v[k], RANGES[k], s.video[k]); if (s.video.bad > s.video.good - 1) s.video.bad = s.video.good - 1; s.video.noise = flag(v.noise, true); s.video.link = pick(v.link, ['analog', 'digital'], s.video.link); // a fixed strength is for tuning only and is never kept
   for (const k of Object.keys(s.osd) as (keyof OsdSettings)[]) s.osd[k] = flag(o[k], s.osd[k]); return s;
 }
 

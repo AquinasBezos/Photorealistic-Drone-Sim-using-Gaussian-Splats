@@ -1,0 +1,8 @@
+"""Inputs for the desktop floor training (C:/gs/dyson/shape/floor_tune.py): which splats of cache/shown.ply are floor, and the sheen as a 24 cm grid.  usage: floor_pack.py <out dir>"""
+import sys, shutil; from floor_tiles import *
+with torch.no_grad():
+    g = load_splat(); m, kp = old_floor(g, .2); n0 = int((~m).sum()); idx = torch.cumsum(~m, 0)[kp] - 1; s = load_splat("cache/shown.ply"); T = tiles(thr=.06); n = len(T["means"]); assert n0 + n == len(s["means"]) and torch.allclose(s["means"][n0:], T["means"], atol=1e-6)
+    X = T["means"] * FL * S; fx, fz = (X[:, 0] - X0) / (NX * TX), (X[:, 2] - Z0) / (NZ * TX); cw, chh = NX // CELL, NZ // CELL; C = torch.zeros(chh, cw, 15, 3, device=dev); z = np.load("cache/floor_tiles.npz"); from scipy.ndimage import distance_transform_edt as edt; w = z["w"].reshape(chh, cw) >= 50; i = edt(~w, return_distances=False, return_indices=True); C = t(z["C"].reshape(chh, cw, NB, 3)[i[0], i[1]][:, :, 1:])
+    uv = torch.stack([fx, fz], 1) * 2 - 1; q = F.grid_sample(C.reshape(chh, cw, 45).permute(2, 0, 1)[None], uv[None, None], align_corners=False, padding_mode="border")[0, :, 0].T.view(n, 15, 3); print("sheen from the grid against the file, largest difference", float((q - s["colors"][n0:, 1:]).abs().max()))
+    ce = (fz * chh).long().clamp(0, chh - 1) * cw + (fx * cw).long().clamp(0, cw - 1); np.savez(sys.argv[1] + "/floor_in.npz", rest=n0, kept=idx.cpu().numpy(), uv=uv.cpu().numpy(), size=(T["scales"][:, 0] * S / .8).cpu().numpy(), sheen=C.reshape(chh, cw, 45).permute(2, 0, 1).cpu().numpy(), coarse=ce.cpu().numpy())
+shutil.copy("cache/shown.ply", sys.argv[1] + "/shown.ply"); print("rest", n0, "tiles", n, "kept", len(idx))

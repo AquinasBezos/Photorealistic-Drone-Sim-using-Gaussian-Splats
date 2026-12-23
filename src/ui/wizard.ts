@@ -14,7 +14,7 @@ const MOVE: Record<Control, { sweep: string; push: string }> = {
   pitch: { sweep: 'fully forward and back, twice', push: 'forward' }, roll: { sweep: 'fully left and right, twice', push: 'right' },
 };
 const SHORT: Record<Control, string> = { throttle: 'THR', yaw: 'YAW', pitch: 'PIT', roll: 'ROL' };
-const ANGLE = 'Angle (levels itself)', ACRO = 'Acro (no levelling)';
+const ANGLE = 'Angle (levels itself)', ACRO = 'Acro (no levelling)', TURTLE = 'Turtle (flips over after a crash)';
 type Draft = Omit<Profile, 'v' | 'axes'> & { axes: Partial<Record<Control, AxisMap>> };
 interface Action { label: string; run: () => void; main?: boolean; ready?: () => boolean }
 interface View {
@@ -203,15 +203,15 @@ export class RadioWizard {
   private modeStep(): void {
     const d = this.draft!, list = h('div.list'), pick = new Map<number, ModeChoice>(); d.mode = null; let det: SwitchDetector | null = null, st: SwitchState | null = null, key = ''; let rows: { v: number; el: HTMLElement }[] = [];
     const order = (): number[] => { const p = [...(st?.positions ?? [])]; return st?.momentary ? p : p.sort((a, b) => a - b); };
-    const choice = (v: number, i: number, all: number[]): ModeChoice => pick.get(v) ?? (i === 0 ? 'angle' : i === all.length - 1 ? 'acro' : 'unused');
+    const choice = (v: number, i: number, all: number[]): ModeChoice => pick.get(v) ?? (i === 0 ? 'angle' : i === 1 ? 'acro' : i === 2 ? 'turtle' : 'unused');
     const option = (v: number, i: number, all: number[]): { v: number; el: HTMLElement } => {
-      const sel = h<HTMLSelectElement>('select', { 'aria-label': `Mode for position ${i + 1}`, onchange: () => pick.set(v, sel.value as ModeChoice) }, ...([['angle', ANGLE], ['acro', ACRO], ['unused', 'Not used']] as const).map(([x, t]) => h('option', { value: x }, t))); sel.value = choice(v, i, all);
+      const sel = h<HTMLSelectElement>('select', { 'aria-label': `Mode for position ${i + 1}`, onchange: () => pick.set(v, sel.value as ModeChoice) }, ...([['angle', ANGLE], ['acro', ACRO], ['turtle', TURTLE], ['unused', 'Not used']] as const).map(([x, t]) => h('option', { value: x }, t))); sel.value = choice(v, i, all);
       return { v, el: h('div.item', {}, h('i.led'), h('span', {}, `${st!.momentary ? 'Press' : 'Position'} ${i + 1}`), sel) };
     };
     this.show({
       title: 'Flip your MODE switch', text: 'Put it in every position, and pause for a moment in each one.', body: [list],
       actions: [this.back, { label: 'Start again', run: () => this.go('mode') }, { label: 'No mode switch', run: () => { d.mode = null; this.move(1); } },
-        { label: 'Next', main: true, ready: () => rows.length >= 2 && order().some((v, i, a) => choice(v, i, a) !== 'unused'), run: () => { if (st?.source) { d.mode = { source: st.source, momentary: st.momentary, positions: order().map((v, i, a) => ({ value: v, mode: choice(v, i, a) })) }; this.move(1); } } }],
+        { label: 'Next', main: true, ready: () => rows.length >= 2 && order().some((v, i, a) => ['angle', 'acro'].includes(choice(v, i, a))), run: () => { if (st?.source) { d.mode = { source: st.source, momentary: st.momentary, positions: order().map((v, i, a) => ({ value: v, mode: choice(v, i, a) })) }; this.move(1); } } }],
       tick: (p, now) => {
         if (!p) return; det ??= new SwitchDetector(p, takenMap(d.axes), this.used('MODE')); st = det.feed(p, now); if (!st.source) { this.note(st.problem ?? 'Waiting for a switch', st.problem ? 'bad' : ''); return; } if (st.source.kind === 'axis') this.hot = st.source.index;
         const all = order(), k = `${all.join()}|${st.momentary}`; if (k !== key) { key = k; rows = all.map(option); list.replaceChildren(...rows.map(r => r.el)); }
@@ -244,7 +244,7 @@ export class RadioWizard {
     import('./miniQuad.ts').then(m => { if (gone) return; quad = new m.MiniQuad(); (window as unknown as { __quad?: MiniQuad }).__quad = quad; stage.append(quad.canvas); }).catch(() => { stage.textContent = 'The 3D view could not start here. The bars still work.'; });
     const show = (c: Controls, dt: number): void => {
       for (const k of CONTROLS) { const v = c.sticks[k], f = B[k].fill.style; if (k === 'throttle') { f.left = '0'; f.width = `${v * 100}%`; } else { f.left = `${50 + Math.min(0, v) * 50}%`; f.width = `${Math.abs(v) * 50}%`; } say(B[k].num, String(Math.round(v * 100) + 0)); }
-      if (c.reset) flash = 0.6; flash -= dt; arm.classList.toggle('on', c.arm === true); say(arm, flash > 0 ? 'Reset' : c.arm === null ? 'No arm switch' : c.arm ? 'Armed' : 'Disarmed'); say(mode, c.mode === 'acro' ? 'Acro' : 'Angle'); quad?.update(c, dt);
+      if (c.reset) flash = 0.6; flash -= dt; arm.classList.toggle('on', c.arm === true); say(arm, flash > 0 ? 'Reset' : c.arm === null ? 'No arm switch' : c.arm ? 'Armed' : 'Disarmed'); say(mode, { angle: 'Angle', acro: 'Acro', turtle: 'Turtle' }[c.mode]); quad?.update(c, dt);
     };
     return { body: h('div.test', {}, h('div.bars', {}, ...CONTROLS.map(c => B[c].el), h('div.lamps', {}, arm, mode)), stage), show, leave: () => { gone = true; quad?.dispose(); } };
   }
@@ -263,7 +263,7 @@ export class RadioWizard {
       window.addEventListener('keydown', on); window.addEventListener('keyup', on); window.addEventListener('blur', off); read = dt => k.read(dt); stop = () => { window.removeEventListener('keydown', on); window.removeEventListener('keyup', on); window.removeEventListener('blur', off); };
     } else { const u = new TouchInput(zone); read = () => u.read(); stop = () => u.dispose(); }
     this.show({
-      title: keys ? 'Keyboard' : 'Touch sticks', text: keys ? 'Space arms, then W lifts off. Let go of W and it returns to hover. M changes mode, R resets.' : 'Pull the left stick down, then press Arm. The throttle stays where you leave it.', body: [t.body, zone], free: true, bare: true,
+      title: keys ? 'Keyboard' : 'Touch sticks', text: keys ? 'Space arms, then W lifts off. Let go of W and it returns to hover. M changes mode, T is turtle mode, R resets.' : 'Pull the left stick down, then press Arm. The throttle stays where you leave it.', body: [t.body, zone], free: true, bare: true,
       leave: () => { stop(); t.leave(); }, actions: [{ label: 'Done', main: true, run: () => this.home() }], tick: (_, __, dt) => t.show(read(dt), dt),
     });
     (document.activeElement as HTMLElement | null)?.blur?.();

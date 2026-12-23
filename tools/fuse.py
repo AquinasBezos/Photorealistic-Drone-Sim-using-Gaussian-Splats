@@ -6,7 +6,6 @@ def depths(g):
     L = []
     for c in cameras():
         k = 4; K = c["K"].copy(); K[:2] /= k; W, H = c["W"] // k, c["H"] // k; d, a, fr = median_depth(g, c["c2w"], K, W, H); d = torch.where((a > .85) & (fr < .45), d, torch.zeros_like(d))
-        if c["mask"]: mk = torch.tensor(cv2.resize(cv2.imread(c["mask"], 0), (W, H), interpolation=cv2.INTER_NEAREST) > 0, device=dev); d = torch.where(mk, d, torch.zeros_like(d))
         d[:2] = 0; d[-2:] = 0; d[:, :2] = 0; d[:, -2:] = 0; L.append((torch.linalg.inv(t(c["c2w"])), t(K), d.half().cpu(), W, H))
     return L
 def integrate(P, L):

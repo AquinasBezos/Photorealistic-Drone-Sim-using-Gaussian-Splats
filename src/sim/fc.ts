@@ -6,7 +6,9 @@ import { clamp, PT } from './filters.ts';
  * https://github.com/betaflight/betaflight/tree/4adbd3ef7cb546947600e5f747bd5453c9573063/src/main : flight/pid.c, pid.h, pid_init.c, mixer.c, fc/rc.c
  * Signs follow Betaflight: roll right, nose DOWN and yaw right are positive. Rates are deg/s.
  */
-export type Mode = 'angle' | 'acro';
+export type FlightMode = 'angle' | 'acro';
+/** What the mode switch asks for. Turtle is Betaflight's "flip over after crash": it only takes effect when the drone is armed with it on. */
+export type Mode = FlightMode | 'turtle';
 /** roll, pitch, yaw in -1..1 (right, forward, right positive), throttle 0..1 */
 export interface Sticks { roll: number; pitch: number; yaw: number; throttle: number }
 
@@ -43,9 +45,14 @@ class Axis {
 const YS = PROPULSION.propsOut ? -1 : 1; // yaw_motors_reversed
 const MIX = [[-1, 1, -YS], [-1, -1, YS], [1, 1, YS], [1, -1, -YS]];
 
+const RAW_YAW = [-1, 1, 1, -1]; // mixer_init.c:72-77, before yaw_motors_reversed
+/** crashflip_expo 35 (pg/motor.c:57); stick dead zone and motor dead band from mixer.c:269-270, the band as a share of the 2000 DShot steps */
+const FLIP = { linear: 0.65, stickMin: 0.15, band: 20 / 2000 };
+const flipCurve = (x: number): number => FLIP.linear * x + x ** 3 * (1 - FLIP.linear);
+
 export class FlightController {
   readonly tune: Tune; readonly axes: Axis[]; readonly motors = new Float64Array(4); readonly motorMix = new Float64Array(4);
-  armed = false; mode: Mode = 'angle'; airmode = true; mixRange = 0; throttle = 0; private thrRaw = 0;
+  armed = false; mode: FlightMode = 'angle'; /** the switch asks for turtle mode */ turtle = false; /** armed in turtle mode: the motors run backwards until the drone is disarmed */ flipping = false; airmode = true; mixRange = 0; throttle = 0; private thrRaw = 0;
   private readonly dt: number; private readonly thrLpf: PT; private readonly boostLpf: PT; private readonly agLpf: PT; private agPrev = 0;
   private yawSet = 0; private readonly target = [0, 0]; private lpfTick = 0;
   constructor(tune: Tune, dt: number) {
@@ -53,6 +60,19 @@ export class FlightController {
     this.thrLpf = new PT(3, 30, dt); this.boostLpf = new PT(1, BOOST_HZ, dt); this.agLpf = new PT(2, 5, dt);
   }
   reset(): void { for (const a of this.axes) a.reset(); this.thrLpf.reset(); this.boostLpf.reset(); this.agLpf.reset(); this.motors.fill(0); this.thrRaw = this.throttle = this.agPrev = this.mixRange = this.yawSet = 0; this.target[0] = this.target[1] = 0; }
+
+  /** The mode switch. Turtle leaves the flight mode alone, so touching it in the air changes nothing. */
+  select(m: Mode): void { this.turtle = m === 'turtle'; if (m !== 'turtle') this.mode = m; }
+
+  /** Turtle mode: no stabilising and no throttle. The stick picks the one or two motors on the side to roll towards. mixer.c applyFlipOverAfterCrashModeToMotors */
+  private flip(): void {
+    const [r, p, y] = this.axes.map(a => a.prevStick), ar = Math.abs(r), ap = Math.abs(p), ay = Math.abs(y), sign = (x: number): number => (x < 0 ? 1 : -1);
+    let sr = sign(r), sp = sign(p), sy = 0, len = Math.hypot(ap, ar), power = Math.hypot(flipCurve(ap), flipCurve(ar));
+    if (ay > Math.max(ap, ar)) { len = ay; power = flipCurve(ay); sr = sp = 0; sy = sign(-y) * (PROPULSION.propsOut ? 1 : -1); } // Betaflight counts yaw to the left as positive
+    const diagonal = len > 0 ? (ap + ar) / (Math.SQRT2 * len) : 0; if (diagonal < Math.sqrt(3) / 2) { if (ar > ap) sp = 0; else sr = 0; }
+    const min = flipCurve(FLIP.stickMin), idle = this.tune.idle; power = Math.max(0, power - min) / (1 - min);
+    for (let m = 0; m < 4; m++) { const out = Math.min(1, power * Math.max(0, sp * MIX[m][1] + sr * MIX[m][0] + sy * RAW_YAW[m])) * (1 - idle); this.motors[m] = out < FLIP.band ? 0 : idle + out - FLIP.band; }
+  }
 
   /** One radio packet. `interval` is the time since the last one, s. Feedforward as in rc.c calculateFeedforward. */
   onPacket(s: Sticks, interval: number): void {
@@ -77,6 +97,7 @@ export class FlightController {
   step(gyro: ArrayLike<number>, rollDeg: number, pitchDeg: number, iScale = 1): void {
     const t = this.tune, dt = this.dt, A = this.axes;
     if (!this.armed) { this.reset(); return; }
+    if (this.flipping) { this.flip(); return; }
     // throttle, throttle boost, TPA and anti-gravity
     let thr = this.thrLpf.apply(this.thrRaw); const stickThr = thr;
     thr = clamp(thr + BOOST * (thr - this.boostLpf.apply(thr)), 0, 1);

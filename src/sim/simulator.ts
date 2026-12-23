@@ -15,8 +15,8 @@ export class Simulator {
   /** Put the drone somewhere. The view jumps with it instead of gliding over from the last place. */
   place(x: number, y: number, z: number, yaw = 0, refill = true): void { const d = this.drone; d.place(x, y, z, yaw, refill); this.left = 0; this.lastPos.set(d.pos); this.lastQ.set(d.q); this.viewPos.set(d.pos); this.viewQ.set(d.q); }
   /** Returns a reason when arming is refused. */
-  arm(throttle: number): string | null { if (this.fc.armed) return null; if (throttle > 0.05) return 'THROTTLE'; this.fc.reset(); this.drone.crashed = false; this.fc.armed = true; return null; }
-  disarm(): void { this.fc.armed = false; }
+  arm(throttle: number): string | null { if (this.fc.armed) return null; if (throttle > 0.05) return 'THROTTLE'; if (!this.drone.upright && !this.fc.turtle) return 'ANGLE'; this.fc.reset(); this.fc.flipping = this.fc.turtle; this.drone.crashed = false; this.fc.armed = true; return null; }
+  disarm(): void { this.fc.armed = this.fc.flipping = false; }
   /** Advance by one drawn frame. The sticks count as one radio packet. Returns impacts since the last call. */
   advance(dt: number, sticks: Sticks): Contact[] {
     const d = this.drone; this.left += Math.min(Math.max(dt, 0), MAX_FRAME); this.fc.onPacket(sticks, dt);

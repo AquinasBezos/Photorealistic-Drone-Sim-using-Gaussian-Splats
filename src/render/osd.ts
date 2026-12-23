@@ -31,13 +31,14 @@ function glyph(c: string): Dots {
 
 /** What the display needs to know. Everything comes from the simulation. */
 export interface OsdState {
-  rssiDbm: number; lq: number; amps: number; throttle: number; armed: boolean; crashed: boolean; mode: 'angle' | 'acro'; mah: number; capacityMah: number; volts: number; restVolts: number; flightS: number; speedMs: number; altitudeM: number; rollDeg: number; pitchDeg: number;
+  rssiDbm: number; lq: number; amps: number; throttle: number; armed: boolean; crashed: boolean; mode: 'angle' | 'acro'; /** turtle mode: switch on, or armed in it */ turtle: 'off' | 'ready' | 'active'; mah: number; capacityMah: number; volts: number; restVolts: number; flightS: number; speedMs: number; altitudeM: number; rollDeg: number; pitchDeg: number;
   /** seconds since arming */ armedFor: number;
 }
 /** A pack at or above this is called full. Betaflight's default for "battery full" is 4.1 V. */ export const FULL_V = 4.1;
 const clock = (s: number): string => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 /** The warning in the middle, most urgent first. `blink` is false half of the time. */
 export function warning(s: OsdState, blink: boolean): string {
+  if (s.turtle === 'active') return '> CRASH FLIP <'; if (s.turtle === 'ready' && !s.armed) return 'CRASH FLIP SWITCH'; // Betaflight's words, osd_warnings.c:137-148
   if (s.crashed) return blink ? 'CRASH' : ''; if (!s.armed) return 'DISARMED'; if (s.restVolts < BATTERY_SAG_V) return blink ? 'LAND NOW' : ''; if (s.restVolts < BATTERY_WARN_V) return blink ? 'LOW BATTERY' : ''; // charge left, not the dip under load, or every punch-out would set it off
   return s.armedFor < 4 && s.restVolts < FULL_V ? 'BATT < FULL' : '';
 }
@@ -49,7 +50,7 @@ export function layout(s: OsdState, o: OsdSettings, blink: boolean): string[] {
   if (o.crosshair) put(7, 14, SYM.crossL + SYM.crossR);
   put(1, 2, `${SYM.rssi}${Math.round(s.rssiDbm)}`); put(2, 2, `${SYM.lq}2:${Math.round(s.lq)}`); right(1, 27, `${s.amps.toFixed(s.amps < 10 ? 2 : 1)}${SYM.amp}`); right(2, 27, `${SYM.thr}${String(Math.round(s.throttle * 100)).padStart(4)}`);
   if (o.speed) put(7, 2, `${Math.round(s.speedMs * 3.6)}${SYM.kmh}`); if (o.altitude) right(7, 27, `${SYM.alt}${Math.max(0, s.altitudeM).toFixed(1)}${SYM.metre}`);
-  const left = 1 - s.mah / s.capacityMah, cell = SYM.batt(left); put(11, 2, `${String(Math.round(s.mah)).padStart(4)}${SYM.mah}`); put(12, 2, `${cell}${s.volts.toFixed(2)}${SYM.volt}`); put(13, 2, `${cell} ${s.volts.toFixed(1)}${SYM.volt}`); right(13, 27, `${SYM.fly}${clock(s.flightS)}`); put(13, 13, s.mode === 'acro' ? 'ACRO' : 'ANGL');
+  const left = 1 - s.mah / s.capacityMah, cell = SYM.batt(left); put(11, 2, `${String(Math.round(s.mah)).padStart(4)}${SYM.mah}`); put(12, 2, `${cell}${s.volts.toFixed(2)}${SYM.volt}`); put(13, 2, `${cell} ${s.volts.toFixed(1)}${SYM.volt}`); right(13, 27, `${SYM.fly}${clock(s.flightS)}`); put(13, 13, s.turtle === 'active' || (s.turtle === 'ready' && !s.armed) ? 'TURT' : s.mode === 'acro' ? 'ACRO' : 'ANGL');
   const w = warning(s, blink); put(9, Math.round((COLS - w.length) / 2), w); return g.map(r => r.join(''));
 }
 

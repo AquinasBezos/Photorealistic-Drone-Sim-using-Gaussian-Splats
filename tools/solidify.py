@@ -2,7 +2,7 @@
 usage: solidify.py"""
 import gzip, time, struct; from scipy import ndimage as nd; from solid import *
 MIN_VOL = .002; CLEAR = .05; SPAWN = (6., 1.2, 2.4)                                     # spawn: aisle beside the window benches, on the real flight path
-SHELL = dict(y0=0., z0=-8.1, z1=4.1, x0=-18.6, x1=35.3, y1=6.6)                         # floor and wall planes read off the fused grid (cache/slices_top.png)
+SHELL = dict(y0=0., z0=-8.1, z1=4.1, x0=-25.4, x1=35.3, y1=6.6)                         # floor and wall planes read off the fused grid (cache/slices_top.png)
 OUT = HERE.parent / "public/assets"; OUT.mkdir(parents=True, exist_ok=True)
 def write(name, head, payload):
     h = json.dumps(head).encode(); h += b" " * (-len(h) % 4); raw = b"WSIM" + struct.pack("<I", len(h)) + h + payload; b = gzip.compress(raw, 6, mtime=0); (OUT / name).write_bytes(b); print(f"  {name}: {len(raw)/1e6:.1f} MB, {len(b)/1e6:.2f} MB compressed")

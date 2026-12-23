@@ -1,8 +1,8 @@
 """Phase 2.2-2.3 step A: splat density and camera evidence on one voxel grid (world metres).
-Writes cache/grid.npz: density [nz,ny,nx] float16, through / hit counts (uint16 at 2x voxel size), grid header.   usage: [VOXEL=0.04] voxelise.py"""
+Writes cache/grid.npz: density [nz,ny,nx] float16, through / hit counts (uint16 at 2x voxel size), grid header.   usage: [VOXEL=0.04] voxelise.py [evidence]"""
 import os, sys, json, time, numpy as np, torch; from common import *
 T = json.load(open(HERE / "scene_transform.json")); S, R = T["scale"], t(T["R"]); VOX = float(os.environ.get("VOXEL", .04)); t0 = time.time()
-LO = np.array([-19., -.24, -10.]); HI = np.array([37., 6.8, 6.]); N = np.ceil((HI - LO) / VOX / 2).astype(int) * 2; nx, ny, nz = N.tolist(); lo = t(LO)   # outer box: generous room bounds
+LO = np.array([-27., -.24, -10.]); HI = np.array([37., 6.8, 6.]); N = np.ceil((HI - LO) / VOX / 2).astype(int) * 2; nx, ny, nz = N.tolist(); lo = t(LO)   # outer box: generous room bounds
 MIN_OP, MAX_S, NEEDLE = .1, 1.2, 12.                                                   # ignore faint splats, giants (sigma over 1.2 m) and long needles
 def world(g):
     X = (g["means"] @ R.T) * S; q = torch.nn.functional.normalize(g["quats"], dim=-1); w, x, y, z = q.unbind(-1)
@@ -26,13 +26,13 @@ def evidence():
     g = load_splat(); C = cameras(); cn = [n // 2 for n in (nz, ny, nx)]; zz, yy, xx = torch.meshgrid(*[torch.arange(k, device=dev) for k in cn], indexing="ij"); P = (torch.stack([xx, yy, zz], -1).view(-1, 3) + .5) * 2 * VOX + lo; P = (P / S) @ R; th = torch.zeros(len(P), dtype=torch.int16, device=dev); hi = th.clone(); near = th.clone(); del xx, yy, zz
     for c in C:
         k = 4; K = c["K"].copy(); K[:2] /= k; W, H = c["W"] // k, c["H"] // k; _, d, al = render(g, c["c2w"], K, W, H); d = torch.where(al > .9, d, torch.zeros_like(d)); Wc = torch.linalg.inv(t(c["c2w"])); Kt = t(K)
-        if c["mask"]:
-            import cv2; mk = torch.tensor(cv2.resize(cv2.imread(c["mask"], 0), (W, H), interpolation=cv2.INTER_NEAREST) > 0, device=dev); d = torch.where(mk, d, torch.zeros_like(d))
         for a in range(0, len(P), 8_000_000):
             Q = P[a:a + 8_000_000] @ Wc[:3, :3].T + Wc[:3, 3]; z = Q[:, 2]; u = (Q[:, 0] / z * Kt[0, 0] + Kt[0, 2]).long(); v = (Q[:, 1] / z * Kt[1, 1] + Kt[1, 2]).long(); ok = (z > .02) & (z < 20 / S) & (u >= 0) & (u < W) & (v >= 0) & (v < H); I = ok.nonzero()[:, 0]; dd = d[v[I], u[I]]; zi = z[I]; mar = torch.clamp(.06 * zi, min=.12 / S); got = dd > 0
             th[a + I[got & (zi < dd - mar)]] += 1; hi[a + I[got & ((zi - dd).abs() <= mar)]] += 1
     return th.view(*cn), hi.view(*cn)
 if __name__ == "__main__":
     with torch.no_grad():
-        print("grid", N.tolist(), "voxel", VOX, f"= {np.prod(N)/1e6:.0f} M voxels"); D = density(load_splat()); print(f"density done {time.time()-t0:.0f} s; voxels over .1/.3/.5/1: {[int((D > q).sum()) for q in (.1,.3,.5,1)]}"); D = D.clamp(max=60000).half().cpu().numpy(); torch.cuda.empty_cache(); th, hi = evidence(); print(f"evidence done {time.time()-t0:.0f} s; seen-past {float((th>0).float().mean()):.1%}, surface {float((hi>0).float().mean()):.1%} of coarse voxels")
-        np.save(HERE / "cache/density.npy", D); np.savez(HERE / "cache/evidence.npz", th=th.cpu().numpy(), hi=hi.cpu().numpy(), lo=LO, N=N, vox=VOX)
+        print("grid", N.tolist(), "voxel", VOX, f"= {np.prod(N)/1e6:.0f} M voxels"); D = density(load_splat()); print(f"density done {time.time()-t0:.0f} s; voxels over .1/.3/.5/1: {[int((D > q).sum()) for q in (.1,.3,.5,1)]}"); D = D.clamp(max=60000).half().cpu().numpy(); np.save(HERE / "cache/density.npy", D)
+        if "evidence" not in sys.argv: sys.exit()                                        # fuse.py replaced the evidence pass
+        torch.cuda.empty_cache(); th, hi = evidence(); print(f"evidence done {time.time()-t0:.0f} s; seen-past {float((th>0).float().mean()):.1%}, surface {float((hi>0).float().mean()):.1%} of coarse voxels")
+        np.savez(HERE / "cache/evidence.npz", th=th.cpu().numpy(), hi=hi.cpu().numpy(), lo=LO, N=N, vox=VOX)

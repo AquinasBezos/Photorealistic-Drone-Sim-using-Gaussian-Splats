@@ -88,7 +88,8 @@ Results of the automated tests are written to `docs/physics_report.json` by `npm
 - **Chrome shapes** (`src/ui/chrome.ts`): curved blades, claws, ribbed collars and orbs drawn as SVG from splines, lit by one filter. Menu, settings, radio setup and pause panel all use them. Everything is drawn for this project; the reference pictures were only looked at.
 - **Flight display** (`src/render/osd.ts`): 30 x 16 characters of 12 x 18 dots, mixed into the picture before the signal pass, so it tears with the video. The noise is halved where the letters are, so they last longer than the picture. The letters are original, because Betaflight's font files are GPL.
 - **Warnings** use the charge left in the battery, not the dip under load; otherwise every punch-out would show LOW BATTERY.
-- **Goggles strip** (`src/ui/goggles.ts`): sharp, on top of the noise. Delay is the time one frame takes here, not the delay of a real video link. The data rate is made up to match the reference, since an analog link has none.
+- **Video link** (`video.link`): analog by default. Digital (`src/render/digital.ts`) replaces static with codec blocks: 32, 16, then 8 pixel patches, looser as the bitrate drops, and lost pieces keep the old picture. The flight display stays sharp there because the goggles draw it. No hiss. Strengths are by eye.
+- **Goggles strip** (`src/ui/goggles.ts`): only on the digital link, since analog has no bitrate. Delay is the time one frame takes here. The rate, 25 to 2 Mbps, is an estimate that follows the noise.
 - **Pause:** Esc, the Pause button or hiding the tab freezes everything. Resuming in the air counts down from 3 first.
 - **Settings** are checked and limited when loaded, so damaged stored data falls back to the defaults. A fixed noise strength from the F3 panel is never kept.
 - **GPU time:** the display adds nothing measurable (lens and noise still 0.08 ms on the RTX 3070 Laptop).
@@ -105,3 +106,42 @@ Results of the automated tests are written to `docs/physics_report.json` by `npm
 - **Sound** (`src/audio/sound.ts`, `src/config/audio.ts`): made live, no sound files. Motor pitch follows the simulated motor speeds (measured in flight: 864 Hz heard, 855 Hz expected). Prop wash, knocks and static as well. Never clips (`tools/sound_check.mjs`, loudest case 0.81). All loudness values are ESTIMATE, balanced by measurement, not by ear.
 - **Screen stays on** while flying, because moving a radio's sticks does not count as using the computer.
 - **Left to do:** frame times for the light scan on the RTX chip, a look at the phone layout with the new settings tab on a real phone, the final report.
+
+## New scan: round 4 (19 Dec 2026)
+
+The hall's lighting and furniture had changed, so the scan, collision shapes, quality map, menu outline and start points were all rebuilt from the iPhone walk (`C:\gs\dyson\round4`, 1,880 photos). Everything above that gives numbers for the scan describes the old one.
+
+- **Scale:** still 7.531 m per unit from the estimated 5.2 m column spacing. The new scan was moved into the old axes, so floor and long walls agree within a few cm.
+- **Collision:** 90 % of known points within 4 cm (old 74 %), 94 % within 8 cm; 2,243 m3 flyable (old 1,928), because the near end now reaches x = -25.4 m. 99.6 % of photo positions are inside it. Limits by hand as before (`SHELL` in `solidify.py`).
+- **Scan files:** `dyson.sog` is 1.5 M splats (23.5 MB), 0.05 dB below the 2 M version. `dyson_mobile.sog` is 400 k (8.1 MB), about 1 dB below. Only 8,168 floating splats removed (-0.03 dB).
+- **Speed, RTX 3070 Laptop:** scan 1.9 to 3.0 ms (1.5 M), 0.4 to 0.6 ms (400 k). Match with the training renderer 34.1 dB. Intel graphics and phones not measured again.
+- **Photos** are divided by their measured brightness (`photo()` in `common.py`) before any comparison.
+- **Quality map:** 27,598 probes. Rank correlation with real PSNR at held-out photos is 0.54 within 0.25 m, 0.54 within 1 m, 0.44 within 2 m: weaker than before close up (0.82, 0.46, 0.37). `q_bands.jpg` still sorts sensibly by eye. Noise along the walk 0.05 / 0.05 / 0.19 (10 / 50 / 90 %), looking back 0.05 / 0.07 / 0.35. The 15 to 6 dB range was left as it was.
+- **Memory:** the full bake filled 8 GB with unused cached blocks and slowed to a crawl. It is now capped, and `bake_quality.py full resume` continues after a stop.
+- **Start points** moved. The ceiling over Main hall and Open floor is only about 2.5 to 2.7 m, so a long press of W hits it. The flight test starts its forward check from a hover for that reason.
+- **Old working files** (`tools/cache/r2`) were moved to the desktop backup, see `C:\gs\dyson\STATUS.md`.
+
+## Round 7 scan (23 Dec 2026)
+
+Everything in `public/assets` now comes from round 7 (`C:\gs\dyson\r7`), same axes and scale as round 4. Round 4's set: `r7\sim\backup_r4`. Round 7 without the new floor: `r7\sim\dyson*.sog`.
+
+**New floor (`tools/floor_tiles.py`, `export_sog.sh`).** Training drew the shiny floor's reflections as splats up to a metre or more wide, 10-60 cm below it. A splat that is wide compared with the camera's height smears over the whole view, so low flight was fog. Tried: deleting them (hole), pressing them flat (`floor_fix.py`, fog got worse, floor 24.65 -> 19.5 dB), 12 cm tiles (still fog at 15 cm). Kept: flat tiles of 2 cm (detail) and 6 cm (plain), coloured by averaging trained photos with a direction-dependent sheen; the scan's own floor splats under 20 cm stay on top for the painted lines. 
+- **Then trained (23 Dec, desktop, 25 min, 19,310 steps, floor only: `C:\gs\dyson\shape\floor_tune2.py`)**, because averaged colours left dark patches and streaks. Tiles stay flat and small; everything else is frozen. The first run (`r7\floor\run1`, 22.95 dB) must not be used: overlapping tiles learned colours that only work in one drawing order, some outside 0..1, and Spark sorts differently, so dark spots appeared. gsplat pictures did not show it; always check in the simulator. The second run shuffles the order each step and ties neighbouring colours. That also smoothed painted lines away, so `floor_paint.py` returns the strongly coloured detail (21,772 tiles).
+- Scores, 45 held-out photos, floor / edges / whole photo: as trained in round 7 24.65 / 0.624 / 23.06; averaged tiles 21.75 / 0.411 / 22.46; now 22.68 / 0.459 / 22.78. Still lost: clear reflections, grey detail such as the metal trench cover, and some line sharpness.
+- The quality map was baked with the averaged floor and not redone.
+- **Frame time** passes on a quiet GPU: 6.1 ms worst (limit 16.7), scan 1.59-2.56 ms, the same as with the averaged floor. It failed twice (27.8 and 22.4 ms) while a WebGL page in Chrome kept the laptop GPU busy and hot. Check nvidia-smi is near 0 % and the card is below about 70 C before timing.
+- 1.801 M splats, 23.3 MB; phone version 450 k, 7.1 MB. Drawing 1.59-2.66 ms against 1.28-2.43 ms without the new floor (back to back, laptop RTX 3070).
+- Low views: `node tools/low_views.mjs <out prefix> [mobile]`. Sheets: `r7\floor_before_after.jpg`, `r7\floor_trained.jpg` (original, averaged, trained).
+
+**Collision.** Flyable 2,087 m3 (round 4: 2,243); the loss is among the roof beams above 3.5 m, below 1.5 m there is slightly more. Points touched within 4 / 8 cm 89 / 93 % (90 / 94), camera spots blocked 0.1 % (0.1), sight lines blocked 10.2 % (9.2), cameras inside flyable space 99.6 % (99.6).
+
+**Quality map.** 22,591 probes, 18.5 min, baked from the scan with the new floor. Q percentiles 6 / 6 / 8.5 / 13.4 / 17.9 (round 4: 6 / 6 / 6 / 11.8 / 16.9), never seen 12 % (25). Rank correlation with real PSNR at 0.25 / 1 / 2 m: 0.47 / 0.26 / 0.32, WEAKER than round 4's 0.54 / 0.54 / 0.44, so away from the filmed path it is only a rough guide. The noise thresholds (15 good, 6 bad) were not retuned; the picture is cleaner overall because the scores are higher.
+
+**Start points** all still clear (at least 0.42 m room); scores in `flight.ts` updated. Types, 78 unit tests, flight and menu tests pass.
+
+## Turtle mode (23 Dec 2026)
+- Copied from Betaflight 4.5.5: motor choice, stick curve (`crashflip_expo` 35), 15 % stick dead zone and motor dead band from `mixer.c` lines 269-346; latched at arming and the 25 degree arming limit from `core.c`; warning texts from `osd_warnings.c`. Code: `src/sim/fc.ts` `flip()`.
+- ESTIMATE: a prop running backwards keeps 60 % of its thrust (`reverseThrust`). No source was found for this prop.
+- Not modelled: props blocked by the ground or by objects. A real drone can fail to flip on carpet or against a wall; this one is limited only by its hull hitting things.
+- How far to push, measured on the hall floor (5 start points, 3 headings, both ways, 30 flips each, 1.2 s to settle): up to 50 % never flips it, 60-65 % ends upright 30/30 for any hold from 0.3 to 1 s, full stick mostly rolls it on round to its back again. Keys therefore push 63 %, scaled up as the battery empties; with 80 % used the key has to be held about 0.5 s.
+- Tests: `tests/turtle.test.ts` (four directions, two headings) and the flight test.

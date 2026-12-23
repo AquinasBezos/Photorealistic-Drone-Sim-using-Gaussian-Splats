@@ -1,5 +1,5 @@
 import { clamp } from '../sim/filters.ts';
-import type { Mode, Sticks } from '../sim/fc.ts';
+import type { FlightMode, Mode, Sticks } from '../sim/fc.ts';
 
 /** A snapshot of one game controller. Bind by index: radios report no standard layout. */
 export interface RawPad { id: string; axes: readonly number[]; buttons: readonly boolean[] }
@@ -14,7 +14,7 @@ export type ModeChoice = Mode | 'unused';
 export interface ModeMap { source: Source; positions: { value: number; mode: ModeChoice }[]; momentary: boolean }
 export interface Profile {
   v: 1; uid: string; padId: string; name: string; axes: Record<Control, AxisMap>; arm: SwitchMap | null; mode: ModeMap | null; reset: SwitchMap | null;
-  /** used when there is no mode switch */ fixedMode: Mode; deadband: number; expo: number; stickMode: StickMode;
+  /** used when there is no mode switch */ fixedMode: FlightMode; deadband: number; expo: number; stickMode: StickMode;
 }
 export type StickMode = 1 | 2 | 3 | 4;
 /** What each gimbal does: [left vertical, left horizontal, right vertical, right horizontal] */
@@ -73,7 +73,7 @@ export function parseProfile(raw: unknown): Profile {
   for (const c of CONTROLS) { const a = rec(ax[c], `The ${c} stick`), min = num(a.min, -2, 2, `${c} minimum`), max = num(a.max, -2, 2, `${c} maximum`); if (max - min < 0.1) throw new Error(`The ${c} range is too small`); axes[c] = { index: int(a.index, 0, 63, `${c} channel`), min, max, center: num(a.center, min, max, `${c} centre`), invert: a.invert === true }; }
   if (new Set(CONTROLS.map(c => axes[c].index)).size < 4) throw new Error('Two sticks share one channel');
   let mode: ModeMap | null = null;
-  if (p.mode !== null && p.mode !== undefined) { const m = rec(p.mode, 'The mode switch'); if (!Array.isArray(m.positions) || m.positions.length < 1 || m.positions.length > 8) throw new Error('The mode switch has no positions'); mode = { source: source(m.source, 'The mode switch'), momentary: m.momentary === true, positions: m.positions.map(q => { const r = rec(q, 'A mode position'); return { value: num(r.value, -2, 128, 'A mode position'), mode: r.mode === 'acro' || r.mode === 'angle' ? r.mode : 'unused' }; }) }; }
+  if (p.mode !== null && p.mode !== undefined) { const m = rec(p.mode, 'The mode switch'); if (!Array.isArray(m.positions) || m.positions.length < 1 || m.positions.length > 8) throw new Error('The mode switch has no positions'); mode = { source: source(m.source, 'The mode switch'), momentary: m.momentary === true, positions: m.positions.map(q => { const r = rec(q, 'A mode position'); return { value: num(r.value, -2, 128, 'A mode position'), mode: r.mode === 'acro' || r.mode === 'angle' || r.mode === 'turtle' ? r.mode : 'unused' }; }) }; }
   return { v: 1, uid: typeof p.uid === 'string' && /^[\w-]{4,40}$/.test(p.uid) ? p.uid : newUid(), padId: text(p.padId, 'The radio name', 200), name: text(p.name, 'The profile name', 40), axes, arm: sw(p.arm, 'The arm switch'), mode, reset: sw(p.reset, 'The reset switch'), fixedMode: p.fixedMode === 'acro' ? 'acro' : 'angle', deadband: num(p.deadband, 0, 0.2, 'Deadband'), expo: num(p.expo, 0, 1, 'Expo'), stickMode: ([1, 2, 3, 4] as const).find(m => m === p.stickMode) ?? 2 };
 }
 export const newUid = (): string => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');

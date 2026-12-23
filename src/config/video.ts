@@ -1,7 +1,9 @@
 import { AIRFRAME } from './quad.ts';
 
 /** Everything about the picture that can be changed while flying (F3 panel, later the settings menu). */
+export type LinkKind = 'analog' | 'digital';
 export interface VideoSettings {
+  /** what bad signal looks like: static and smeared colour, or blocks as the bitrate drops */ link: LinkKind;
   /** lens field of view across the diagonal, degrees */ fovDeg: number;
   /** 0: flat projection, 1: fisheye (angle proportional to distance from the centre) */ fisheye: number;
   tiltDeg: number;
@@ -11,6 +13,7 @@ export interface VideoSettings {
   /** fixed noise strength for tuning, null to use the model */ manual: number | null;
 }
 export const VIDEO_DEFAULT: Readonly<VideoSettings> = {
+  link: 'analog',
   // The C03 camera is listed as 160 degrees (ESTIMATE, search listing only). Drawing that flat spends nearly all pixels on the corners, so 130 is a choice.
   fovDeg: 130, fisheye: 1, tiltDeg: AIRFRAME.cameraTiltDeg,
   // Measured along the real flights by tools/path_quality.ts; the brief's 26 and 16 suit its own score formula, not the one in use. See docs/NOTES.md.
@@ -31,6 +34,8 @@ export function pickTier(query: string, touch: boolean, chip: string): Tier {
   const q = new URLSearchParams(query), asked = q.get('tier'); if (asked === 'full' || asked === 'light') return TIERS[asked];
   return q.has('mobile') || touch || (/intel/i.test(chip) && !/\barc\b/i.test(chip)) || /swiftshader|basic render/i.test(chip) ? TIERS.light : TIERS.full;
 }
+/** Bitrate of the digital link, Mbit/s. ESTIMATE: 25 with a clean picture, 2 at the worst. An analog link has none. */
+export const mbps = (noise: number): number => 2 + 23 * (1 - Math.min(1, Math.max(0, noise))) ** 2;
 /** Interlaced fields per second (NTSC) */
 export const FIELD_HZ = 60;
 /** Camera position from the centre of mass in body axes, metres. ESTIMATE from photos: front of the canopy. */

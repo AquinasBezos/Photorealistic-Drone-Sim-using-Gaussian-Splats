@@ -50,26 +50,27 @@ export class Drone {
     const [x, y, z, w] = this.q, R = this.R; R[0] = 1 - 2 * (y * y + z * z); R[1] = 2 * (x * y - z * w); R[2] = 2 * (x * z + y * w); R[3] = 2 * (x * y + z * w); R[4] = 1 - 2 * (x * x + z * z); R[5] = 2 * (y * z - x * w); R[6] = 2 * (x * z - y * w); R[7] = 2 * (y * z + x * w); R[8] = 1 - 2 * (x * x + y * y);
     this.rollDeg = Math.atan2(-R[3], R[4]) * DEG; this.pitchDeg = Math.asin(clamp(R[5], -1, 1)) * DEG; // row 1 of R is world-up seen from the body
   }
+  /** Betaflight only arms within 25 degrees of level (small_angle), except in turtle mode. */ get upright(): boolean { return this.R[4] > Math.cos(25 / DEG); }
   step(fc: FlightController): void {
     const { pos, vel, w, R, motor, dt, I, n } = this, rng = this.rng;
     // gyro: 0.5 deg/s rms plus vibration that grows with motor speed (ESTIMATE)
-    const nz = this.noisy ? 0.5 + 1.5 * (motor[0] + motor[1] + motor[2] + motor[3]) / 16000 : 0, g = this.gyro;
+    const nz = this.noisy ? 0.5 + 1.5 * (Math.abs(motor[0]) + Math.abs(motor[1]) + Math.abs(motor[2]) + Math.abs(motor[3])) / 16000 : 0, g = this.gyro;
     g[0] = -w[2] * DEG; g[1] = -w[0] * DEG; g[2] = -w[1] * DEG; if (nz > 0) { g[0] += nz * rng.normal(); g[1] += nz * rng.normal(); g[2] += nz * rng.normal(); }
     fc.step(g, this.rollDeg, this.pitchDeg, 1 - 0.5 * this.wash);
 
     // air velocity in the body frame (no wind)
     const ax = R[0] * vel[0] + R[3] * vel[1] + R[6] * vel[2], ay = R[1] * vel[0] + R[4] * vel[1] + R[7] * vel[2], az = R[2] * vel[0] + R[5] * vel[1] + R[8] * vel[2], speed = Math.hypot(ax, ay, az);
     // prop wash: sinking through the drone's own downwash, weaker when moving sideways out of it
-    const side = Math.hypot(ax, az), sink = clamp((-ay - AERO.washStart) / (AERO.washFull - AERO.washStart), 0, 1) * clamp(1 - side / 8, 0, 1); this.wash = fc.armed ? sink : 0;
+    const side = Math.hypot(ax, az), sink = clamp((-ay - AERO.washStart) / (AERO.washFull - AERO.washStart), 0, 1) * clamp(1 - side / 8, 0, 1); this.wash = fc.armed && !fc.flipping ? sink : 0; const turn = fc.flipping ? -1 : 1;
     const h = this.world.sample(pos[0], pos[1], pos[2], n), ge = n[1] > 0.7 && h < PR.groundEffectHeightM ? 1 + PR.groundEffectGain * (1 - Math.max(0, h) / PR.groundEffectHeightM) : 1;
     let fy = 0, tx = 0, ty = 0, tz = 0, watts = 0, hr = 0;
     for (let m = 0; m < 4; m++) {
-      const cmd = fc.armed ? fc.motors[m] : 0, goal = speedPerVolt.at(cmd) * this.volts, dw = (goal - motor[m]) * this.decay; motor[m] += dw; const o = motor[m];
-      const inflow = ay + (w[2] * MX[m] - w[0] * MZ[m]), pitchSpeed = this.kp * o / (2 * Math.PI);
-      let T = PR.kT * PR.ductGain * o * o * clamp(1 - inflow / Math.max(pitchSpeed, 0.5), 0, PR.maxInflowGain) * ge;
+      const cmd = fc.armed ? fc.motors[m] : 0, goal = turn * speedPerVolt.at(cmd) * this.volts, dw = (goal - motor[m]) * this.decay; motor[m] += dw; const o = motor[m], way = o < 0 ? -1 : 1, oo = o * o * way; // negative: running backwards, pushing the other way
+      const inflow = way * (ay + (w[2] * MX[m] - w[0] * MZ[m])), pitchSpeed = this.kp * Math.abs(o) / (2 * Math.PI);
+      let T = PR.kT * PR.ductGain * (way < 0 ? PR.reverseThrust : 1) * oo * clamp(1 - inflow / Math.max(pitchSpeed, 0.5), 0, PR.maxInflowGain) * ge;
       if (this.wash > 0) T *= 1 + AERO.washThrust * this.wash * clamp(this.washLpf[m].apply(rng.normal()) * this.washNorm, -2.5, 2.5);
-      this.thrust[m] = T; fy += T; tx -= MZ[m] * T; tz += MX[m] * T; ty -= SPIN[m] * (PR.torquePerThrustM * PR.kT * o * o + PR.rotorInertia * dw / dt); hr += SPIN[m] * o;
-      watts += powerAt.at(Math.min(o, goal)) + Math.max(0, PR.rotorInertia * o * dw / dt);
+      this.thrust[m] = T; fy += T; tx -= MZ[m] * T; tz += MX[m] * T; ty -= SPIN[m] * (PR.torquePerThrustM * PR.kT * oo + PR.rotorInertia * dw / dt); hr += SPIN[m] * o;
+      watts += powerAt.at(Math.min(Math.abs(o), Math.abs(goal))) + Math.max(0, PR.rotorInertia * o * dw / dt);
     }
     // battery: resistance and charge used
     this.amps = watts / Math.max(this.volts, 1.5) + PR.avionicsAmps; this.mah += this.amps * dt / 3.6; this.restVolts = ocv.at(clamp(1 - this.mah / this.spec.capacityMah, 0, 1));
@@ -112,7 +113,7 @@ export class Drone {
       [ux, uy, uz] = at(); const un = ux * nx + uy * ny + uz * nz; let sx = ux - un * nx, sy = uy - un * ny, sz = uz - un * nz; const sl = Math.hypot(sx, sy, sz);
       if (sl > 1e-6) { sx /= sl; sy /= sl; sz /= sl; const f = Math.min(CONTACT.friction * j, sl / soft(sx, sy, sz)); push(-f * sx, -f * sy, -f * sz); }
       if (vn < -0.5) { this.contacts.push({ speed: -vn, x: pos[0] + cx, y: pos[1] + cy, z: pos[2] + cz }); if (this.contacts.length > 64) this.contacts.shift(); }
-      if (vn < -CONTACT.crashSpeed && this.crashDisarm) { fc.armed = false; this.crashed = true; }
+      if (vn < -CONTACT.crashSpeed && this.crashDisarm) { fc.armed = fc.flipping = false; this.crashed = true; }
     }
   }
 }

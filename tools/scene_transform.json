@@ -25,6 +25,5 @@
  "scale": 7.530774800868936,
  "scale_source": "ESTIMATED column spacing 5.2 m",
  "scale_is_placeholder": true,
- "source_splat": "C:/gs/dyson/train4/ply/point_cloud_2499.ply",
- "source_ckpt": "C:/gs/dyson/train4/ckpts/ckpt_2499_rank0.pt"
+ "source_splat": "C:/gs/dyson/round4/point_cloud_59999.ply"
 }

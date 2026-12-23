@@ -3,7 +3,7 @@ import { PadSource } from '../input/pads.ts';
 import { ControlReader, type Controls, type ProfileStore } from '../input/profile.ts';
 
 export type InputKind = 'radio' | 'keyboard' | 'touch';
-/** One set of controls from whatever is there: a radio with a saved profile first, then touch on touch screens, then the keyboard. Space, M and R always work. */
+/** One set of controls from whatever is there: a radio with a saved profile first, then touch on touch screens, then the keyboard. Space, T and R always work. */
 export class PilotInput {
   kind: InputKind = 'keyboard'; /** radio profile in use */ name = '';
   private readonly store: ProfileStore; private readonly host: HTMLElement; private readonly pads = new PadSource(); private readonly keys = new KeyboardInput(); private reader: ControlReader | null = null; private touch: TouchInput | null = null; private active = false;
@@ -18,7 +18,7 @@ export class PilotInput {
   read(now: number, dt: number, charge: number): Controls {
     this.keys.setCharge(charge); const k = this.keys.read(dt), list = this.pads.list(now), pad = list.find(p => this.store.active(p.id)); const profile = pad ? this.store.active(pad.id) : null;
     if (pad && profile) {
-      if (this.reader?.profile !== profile) this.reader = new ControlReader(profile); this.kind = 'radio'; this.name = profile.name; this.dropTouch(); const c = this.reader.read(pad); return { ...c, arm: c.arm ?? k.arm, reset: c.reset || k.reset };
+      if (this.reader?.profile !== profile) this.reader = new ControlReader(profile); this.kind = 'radio'; this.name = profile.name; this.dropTouch(); const c = this.reader.read(pad); if (c.reset) this.keys.leaveTurtle(); return { ...c, mode: k.mode === 'turtle' ? 'turtle' : c.mode, arm: c.arm ?? k.arm, reset: c.reset || k.reset };
     }
     this.name = ''; if (this.kind === 'radio') this.disarm(); // the radio went away: never hand over an armed drone
     if (matchMedia('(pointer: coarse)').matches) { this.kind = 'touch'; this.touch ??= new TouchInput(this.host); const c = this.touch.read(); return { ...c, reset: c.reset || k.reset }; }

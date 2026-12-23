@@ -55,6 +55,7 @@ export const PROPULSION = {
   kappa: 1.05,            // zero-thrust advance ratio / pitch ratio. Three-blade props 0.98-1.09: https://m-selig.ae.illinois.edu/props/volume-2/propDB-volume-2.html
   maxInflowGain: 1.3,     // ESTIMATE: cap on the thrust gained when air comes from below
   ductGain: 1.0,          // ESTIMATE: the bench table probably has none of the duct effect, so no bonus is claimed
+  reverseThrust: 0.6,     // ESTIMATE: thrust kept when a curved prop runs backwards at the same speed (turtle mode)
   propsOut: true,         // ESTIMATE: a forum dump for this quad has yaw_motors_reversed = ON
   groundEffectGain: 0.15, groundEffectHeightM: 0.1, // from the brief, tunable
   avionicsAmps: 0.4,      // ESTIMATE: video transmitter, camera and flight controller

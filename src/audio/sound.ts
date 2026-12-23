@@ -5,7 +5,7 @@ export interface Levels { rev: number[]; motor: number[]; wash: number; washHz: 
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
 /** Pitches and loudness for one moment. Nothing here touches the sound card, so it can be tested. */
 export function levels(s: SoundState, a: AudioSettings): Levels {
-  const rev = [0, 1, 2, 3].map(i => Math.max(0, s.motor[i]) / (2 * Math.PI)), part = rev.map(r => clamp(r / S.fullRev, 0, 1.2)), mean = part.reduce((x, y) => x + y, 0) / 4, m = a.motors / 100;
+  const rev = [0, 1, 2, 3].map(i => Math.abs(s.motor[i]) / (2 * Math.PI)), part = rev.map(r => clamp(r / S.fullRev, 0, 1.2)), mean = part.reduce((x, y) => x + y, 0) / 4, m = a.motors / 100;
   return { rev, motor: part.map(p => S.motor * m * p ** S.power), wash: S.wash * m * mean ** 2 * (1 + 1.5 * clamp(s.wash, 0, 1)), washHz: 500 + 3200 * mean, hiss: S.hiss * (a.hiss / 100) * clamp(s.noise, 0, 1) ** 1.4, master: a.on ? (a.volume / 100) ** 1.5 : 0 };
 }
 /** How loud a knock is, 0 for one too soft to hear. */

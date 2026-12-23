@@ -22,7 +22,7 @@ import { PausePanel } from '../ui/pause.ts';
 import { PilotInput } from './pilotInput.ts';
 
 export interface FlightOptions { store: ProfileStore; settings: SettingsStore; onMenu: () => void; onSettings: () => void; onRadio: () => void }
-const REFUSED: Record<string, string> = { THROTTLE: 'Throttle is up. Pull it down, then arm again.' };
+const REFUSED: Record<string, string> = { THROTTLE: 'Throttle is up. Pull it down, then arm again.', ANGLE: 'Not level, so it will not arm. Use turtle mode to flip over, or go back to the start.' };
 
 /** The graphics chip the browser draws with, or '' if it will not say. */
 function chipName(): string { const gl = document.createElement('canvas').getContext('webgl2', { powerPreference: 'high-performance' }), x = gl?.getExtension('WEBGL_debug_renderer_info'), name = gl && x ? String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; gl?.getExtension('WEBGL_lose_context')?.loseContext(); return name; }
@@ -82,12 +82,18 @@ export class Flight {
     if (!this.pacer.due(now, fpsOf(this.o.settings.now.fps))) return; const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000)); this.last = now; this.frameMs += (dt * 1000 - this.frameMs) * 0.05;
     const d = this.sim.drone, hits = this.pose ? [] : this.fly(now, dt); this.look(); const half = flatHalf(this.video.fovDeg), p = this.cam.position;
     this.signal.update(dt, [p.x, p.y, p.z], rowMajor(this.cam), Math.atan(half.x), Math.atan(half.y), d.volts, hits, this.video); this.hear(hits);
-    this.clock += dt; this.recordS += dt; if (this.sim.fc.armed) { this.flightS += dt; this.armedFor += dt; } else this.armedFor = 0; this.letters(); this.draw(dt); this.panel.update(); const idle = !this.sim.fc.armed && !this.pose; say(this.hint, now < this.messageUntil ? this.message : idle ? this.waiting() : ''); this.hint.hidden = !this.hint.textContent;
+    this.clock += dt; this.recordS += dt; if (this.sim.fc.armed) { if (!this.sim.fc.flipping) this.flightS += dt; this.armedFor += dt; } else this.armedFor = 0; this.letters(); this.draw(dt); this.panel.update(); const idle = !this.sim.fc.armed && !this.pose; say(this.hint, now < this.messageUntil ? this.message : idle ? this.waiting() : this.sim.fc.flipping ? this.turning() : ''); this.hint.hidden = !this.hint.textContent;
   };
-  private waiting(): string { if (this.sim.drone.crashed) return this.input.kind === 'touch' ? 'Crashed. Press Reset.' : 'Crashed. Press R, or your reset switch.'; return this.input.kind === 'radio' ? `${this.input.name}: flip your arm switch, or press Space` : this.input.kind === 'touch' ? 'Press Arm, then push the left stick up' : 'Space to arm, W to lift off'; }
+  /** hint while armed in turtle mode */
+  private turning(): string { const k = this.input.kind, up = this.sim.drone.upright; return up ? (k === 'keyboard' ? 'Right way up. Space to disarm' : 'Right way up. Disarm') : k === 'keyboard' ? 'Hold an arrow key until it flips over' : 'Ease the roll or pitch stick to one side until it flips over'; }
+  private waiting(): string {
+    const k = this.input.kind, d = this.sim.drone, crash = d.crashed ? 'Crashed. ' : '';
+    if (this.sim.fc.turtle) return d.upright ? (k === 'keyboard' ? 'Press T to leave turtle mode, then Space to arm' : 'Leave turtle mode, then arm') : k === 'keyboard' ? 'Turtle mode: Space to arm, then hold an arrow key' : 'Turtle mode: arm, then ease the roll or pitch stick to one side';
+    if (!d.upright) return crash + (k === 'touch' ? 'Press Reset, or choose Turtle to flip over' : 'Press R to start again, or T for turtle mode');
+    if (d.crashed) return k === 'touch' ? 'Crashed. Press Reset.' : 'Crashed. Press R, or your reset switch.'; return this.input.kind === 'radio' ? `${this.input.name}: flip your arm switch, or press Space` : this.input.kind === 'touch' ? 'Press Arm, then push the left stick up' : 'Space to arm, W to lift off'; }
   private fly(now: number, dt: number): Contact[] {
-    const s = this.sim, d = s.drone, c = this.input.read(now, dt, 1 - d.mah / d.spec.capacityMah); s.fc.mode = c.mode; if (c.reset) { this.respawn(); this.wanted = c.arm === true; return []; }
-    if (c.arm && !this.wanted) { const no = s.arm(c.sticks.throttle); if (no) { this.tell(REFUSED[no] ?? no); this.input.disarm(); } } else if (!c.arm) s.disarm();
+    const s = this.sim, d = s.drone, c = this.input.read(now, dt, 1 - d.mah / d.spec.capacityMah); s.fc.select(c.mode); if (c.reset) { this.respawn(); this.wanted = c.arm === true; return []; }
+    if (c.arm && !this.wanted) { const no = s.arm(c.sticks.throttle); if (no) { this.tell(REFUSED[no] ?? no); this.input.disarm(); } else this.messageUntil = 0; } else if (!c.arm) s.disarm();
     this.wanted = c.arm === true; const was = s.fc.armed, hits = s.advance(dt, c.sticks); if (was && !s.fc.armed) this.input.disarm(); return hits;
   }
   /** Camera from the drone, or from the fixed pose. */
@@ -98,15 +104,16 @@ export class Flight {
     c.quaternion.multiply(this.tilt.setFromAxisAngle(new THREE.Vector3(1, 0, 0), (v.tiltDeg * Math.PI) / 180)); c.updateMatrixWorld();
   }
   private hear(hits: readonly Contact[]): void {
-    const a = this.o.settings.now.audio, s = this.audio.sound, v = this.video; this.audio.play(a.on); if (!s || !a.on) return; s.update({ motor: this.sim.drone.motor, wash: this.sim.drone.wash, noise: v.noise ? v.manual ?? this.signal.terms.total : 0 }, a); let hard = 0; for (const h of hits) hard = Math.max(hard, h.speed); s.hit(hard);
+    const a = this.o.settings.now.audio, s = this.audio.sound, v = this.video; this.audio.play(a.on); if (!s || !a.on) return; s.update({ motor: this.sim.drone.motor, wash: this.sim.drone.wash, noise: v.link === 'analog' ? this.noise ?? 0 : 0 /* only analog hisses */ }, a); let hard = 0; for (const h of hits) hard = Math.max(hard, h.speed); s.hit(hard);
   }
   /** Keeps the screen on while flying: moving a radio's sticks does not count as using the computer. */
   private awake(on: boolean): void { if (!on) { void this.lock?.release(); this.lock = null; } else void navigator.wakeLock?.request('screen').then(l => { if (this.running) this.lock = l; else void l.release(); }, () => { /* not allowed: the screen may dim */ }); }
   /** Fills in the flight display and the goggles strip. */
   private letters(): void {
-    const s = this.sim, d = s.drone, g = this.signal, n = this.video.noise ? g.terms.total : 0, o = this.o.settings.now.osd, link = linkNumbers(g.distanceM, g.solidM, n), p = d.pos;
-    this.osd.draw(layout({ ...link, amps: d.amps, throttle: s.fc.armed ? s.fc.throttle : 0, armed: s.fc.armed, crashed: d.crashed, mode: s.fc.mode, mah: d.mah, capacityMah: d.spec.capacityMah, volts: d.volts, restVolts: d.restVolts, flightS: this.flightS, speedMs: Math.hypot(d.vel[0], d.vel[1], d.vel[2]), altitudeM: p[1], rollDeg: d.rollDeg, pitchDeg: d.pitchDeg, armedFor: this.armedFor }, o, this.clock % 0.6 < 0.4));
-    this.strip.el.hidden = !o.strip; if (o.strip) this.strip.draw({ noise: n, volts: d.volts, recordS: this.recordS, frameMs: this.frameMs });
+    const s = this.sim, d = s.drone, g = this.signal, n = this.noise ?? 0, o = this.o.settings.now.osd, link = linkNumbers(g.distanceM, g.solidM, n), p = d.pos;
+    this.osd.draw(layout({ ...link, amps: d.amps, throttle: s.fc.armed ? s.fc.throttle : 0, armed: s.fc.armed, crashed: d.crashed, mode: s.fc.mode, turtle: s.fc.flipping ? 'active' : s.fc.turtle ? 'ready' : 'off', mah: d.mah, capacityMah: d.spec.capacityMah, volts: d.volts, restVolts: d.restVolts, flightS: this.flightS, speedMs: Math.hypot(d.vel[0], d.vel[1], d.vel[2]), altitudeM: p[1], rollDeg: d.rollDeg, pitchDeg: d.pitchDeg, armedFor: this.armedFor }, o, this.clock % 0.6 < 0.4));
+    const strip = o.strip && this.video.link === 'digital'; this.strip.el.hidden = !strip; if (strip) this.strip.draw({ noise: n, volts: d.volts, recordS: this.recordS, frameMs: this.frameMs });
   }
-  private draw(dt: number): void { const v = this.video, noise = v.noise ? v.manual ?? this.signal.terms.total : null; this.analog.render(this.renderer, this.flat.render(this.scene, this.cam), noise, dt, v.fovDeg, v.fisheye, this.osd.texture); }
+  /** how broken the picture is, 0..1, or null for the clean picture */ private get noise(): number | null { const v = this.video; return v.noise ? v.manual ?? this.signal.terms.total : null; }
+  private draw(dt: number): void { const v = this.video, noise = this.noise; this.analog.render(this.renderer, this.flat.render(this.scene, this.cam), noise, dt, v.fovDeg, v.fisheye, this.osd.texture, v.link); }
 }

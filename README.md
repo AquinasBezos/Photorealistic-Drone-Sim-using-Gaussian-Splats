@@ -24,11 +24,13 @@ npm test         # physics acceptance tests; rewrites docs/physics_report.json
 npm run build    # static site in dist/
 ```
 
-Flying: **Space** arm, **W / S** throttle, **A / D** yaw, **arrows** pitch and roll, **M** angle or acro, **R** back to the pad, **N** noise on or off, **F3** noise panel, **Esc** pause. Settings, start point and battery are kept in the browser. A radio with a saved profile takes over by itself. `?tier=full` or `?tier=light` forces the graphics tier.
+Flying: **Space** arm, **W / S** throttle, **A / D** yaw, **arrows** pitch and roll, **M** angle, acro or turtle, **T** turtle mode on or off, **R** back to the pad, **N** noise on or off, **F3** noise panel, **Esc** pause. Settings, start point and battery are kept in the browser. A radio with a saved profile takes over by itself.
+
+Turtle mode works as in Betaflight: after a crash, disarm, choose it (a radio's mode switch can have it too), arm, and ease roll or pitch to one side (about two thirds) until the drone flips over; full stick tends to roll it right round onto its back again. Then disarm, go back to angle or acro, and arm. The drone does not arm normally when it is tipped more than 25 degrees. `?tier=full` or `?tier=light` forces the graphics tier.
 
 Checking the video (dev server running): `node tools/shoot_noise.mjs` takes pictures at fixed strengths, `tools/noise_stats.py` compares them with the reference, `node tools/frame_cost.mjs` times the GPU. `node tools/page_cost.mjs` shows what each screen costs. `node tools/snap.mjs "#fly" out.png 1280 800 6000` photographs any page.
 
-Menu drawing of the hall: `node tools/hall_lines.ts` rebuilds `public/assets/hall.json` from the collision grid. Run it after a new `collision.bin`.
+Menu drawing of the hall: `node tools/hall_lines.ts` rebuilds `public/assets/hall.json` from the collision grid. Run it after a new `collision.bin`, then `node tools/find_start.ts` to check the start points in `src/config/flight.ts`.
 
 Debug viewer keys: **V** collision cubes, **B** scan, **N** distance slice, **[ ]** slice height, **H** quality map, **J** worst direction, **T** tint the scan by quality, **1-6** views, WASD + QE to move.
 
@@ -47,14 +49,15 @@ They need the Python environment in `C:\gs\venv` (torch, gsplat), the training f
 | Step | Command | Time | Result |
 |---|---|---|---|
 | Level and scale | `python level_scene.py --columns 5.2 --estimated` | seconds | `scene_transform.json` |
-| Splat density | `python voxelise.py` | 1 min | 4 cm grid |
-| Fuse depth from all cameras | `python fuse.py` | 70 s | surfaces and free space |
+| Known points, to check against | `python truth.py` | 10 s | `cache/truth.npz` |
+| Splat density | `python voxelise.py` | 30 s | 4 cm grid |
+| Fuse depth from all cameras | `python fuse.py` | 5 min | surfaces and free space |
 | Solid grid, flyable space | `python solidify.py` | 10 s | `collision.bin`, `flyable.bin` |
 | Remove floaters | `python floaters.py score`, then `floaters.py write 0.2 0.15` | 1 min | `cache/clean.ply` |
 | Compress | `bash export_sog.sh` | 2 min | `dyson.sog`, `dyson_mobile.sog` |
-| Prepare photos | `python bake_quality.py prep` | 90 s | photos and their depth |
+| Prepare photos | `python bake_quality.py prep` | 5 min | photos and their depth |
 | Check the score, time it | `python bake_quality.py check`, `bench 1000` | 1 min each | printed |
-| Full bake | `python bake_quality.py full` | about 17 min | `cache/quality_full.npz` |
+| Full bake | `python bake_quality.py full` (`full resume` continues after a stop) | about 22 min | `cache/quality_full.npz` |
 | Export | `python bake_quality.py export` | seconds | `quality.bin` |
 
 - **New scale** (a real measurement of the column spacing): run `level_scene.py --columns <metres>` without `--estimated`, then everything from `voxelise.py` on.

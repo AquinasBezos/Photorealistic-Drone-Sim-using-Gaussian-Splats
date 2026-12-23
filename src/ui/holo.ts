@@ -10,7 +10,7 @@ export class Holo {
     this.cam.position.set(0, 5.4, 8.6); this.cam.lookAt(0, -0.3, 0); const m = quadModel(); this.body = m.body; this.props = m.props; this.body.scale.setScalar(1.18); this.body.position.y = 0.95; this.scene.add(this.body, this.table); this.table.position.y = -1.55;
   }
   setHall(h: Hall): void {
-    const k = 6.7 / 5390, cx = 835, cz = -200, lo = new Color(0x86c91a), hi = new Color(0x3aa0ff); // 53.9 m of hall across 6.7 units, centred
+    const k = 6.7 / 6070, cx = 495, cz = -200, lo = new Color(0x86c91a), hi = new Color(0x3aa0ff); // 60.7 m of hall across 6.7 units, centred
     h.y.forEach((y, level) => { const v: number[] = []; for (const l of h.lines) { if (l[0] !== level) continue; let x = l[1], z = l[2]; for (let i = 3; i < l.length; i += 2) { v.push((x - cx) * k, y * k * 1.6, (z - cz) * k); x += l[i]; z += l[i + 1]; v.push((x - cx) * k, y * k * 1.6, (z - cz) * k); } }
       const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(v, 3)); this.table.add(new LineSegments(g, new LineBasicMaterial({ color: lo.clone().lerp(hi, level / (h.y.length - 1)), transparent: true, opacity: 0.62 - 0.07 * level, blending: AdditiveBlending, depthWrite: false }))); });
   }

@@ -91,3 +91,11 @@ describe('keyboard', () => {
 describe('keyboard arming', () => {
   it('arms even when Space and W arrive in the same frame', () => { for (const dt of [1 / 120, 1 / 60, 1 / 20]) { const k = new KeyboardInput(); k.key('Space', true); k.key('KeyW', true); const first = k.read(dt); expect(first.arm).toBe(true); expect(first.sticks.throttle, `frame of ${dt} s`).toBe(0); expect(k.read(dt).sticks.throttle).toBeGreaterThan(0); } });
 });
+describe('turtle mode controls', () => {
+  it('M goes round all three on the ground and skips turtle in the air; T switches it; R leaves it', () => {
+    const k = new KeyboardInput(), tap = (c: string): string => { k.key(c, true); k.key(c, false); return k.read(1 / 60).mode; };
+    expect([tap('KeyM'), tap('KeyM'), tap('KeyM')]).toEqual(['acro', 'turtle', 'angle']); expect([tap('KeyM'), tap('KeyT'), tap('KeyT')]).toEqual(['acro', 'turtle', 'acro']); tap('KeyT'); expect(tap('KeyR')).toBe('acro'); tap('Space'); expect([tap('KeyM'), tap('KeyM')]).toEqual(['angle', 'acro']);
+  });
+  it('keys push further only when armed in turtle mode', () => { const k = new KeyboardInput(), run = (): number => { let r = 0; k.key('ArrowRight', true); for (let i = 0; i < 60; i++) r = k.read(1 / 60).sticks.roll; return r; }; k.key('KeyT', true); expect(run()).toBeLessThan(0.5); k.key('Space', true); expect(run()).toBeCloseTo(0.63, 2); k.disarm(); expect(run()).toBeLessThan(0.5); });
+  it('a radio switch can select it, and old profiles still load', () => { const mode: ModeMap = { source: { kind: 'axis', index: 5 }, momentary: false, positions: [{ value: -1, mode: 'angle' }, { value: 0, mode: 'acro' }, { value: 1, mode: 'turtle' }] }, p = parseProfile(JSON.parse(JSON.stringify(profile(AX, { mode })))); expect(p.mode?.positions.map(x => x.mode)).toEqual(['angle', 'acro', 'turtle']); expect(new ControlReader(p).read({ id: 'radio', axes: [0, 0, -1, 0, -1, 1], buttons: [] }).mode).toBe('turtle'); expect(parseProfile({ ...p, fixedMode: 'turtle' }).fixedMode).toBe('angle'); });
+});
