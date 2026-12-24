@@ -11,13 +11,16 @@
     "test:e2e": "node tests/e2e/radio.mjs",
     "test:pages": "node tests/e2e/pages.mjs",
     "test:menu": "node tests/e2e/menu.mjs",
-    "test:flight": "node tests/e2e/flight.mjs"
+    "test:flight": "node tests/e2e/flight.mjs",
+    "test:online": "node tests/e2e/online.mjs",
+    "test:race": "node tests/e2e/race.mjs"
   },
   "dependencies": {
     "@fontsource/barlow": "5.3.1",
     "@fontsource/orbitron": "5.3.1",
     "@fontsource/vt323": "5.3.1",
     "@sparkjsdev/spark": "2.4.0",
+    "firebase": "13.5.1",
     "three": "0.180.0"
   },
   "devDependencies": {

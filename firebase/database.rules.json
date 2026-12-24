@@ -1,0 +1,45 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "lobbies": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && !data.exists() && newData.child('meta/host').val() === auth.uid",
+        ".validate": "$code.matches(/^[A-Z2-9]{5}$/) && newData.hasChild('meta')",
+        "meta": {
+          ".validate": "newData.hasChildren(['host', 'battery', 'track', 'created'])",
+          "host": { ".validate": "newData.isString() && newData.val() === auth.uid" },
+          "battery": {
+            ".write": "auth != null && newData.exists() && root.child('lobbies/' + $code + '/meta/host').val() === auth.uid",
+            ".validate": "newData.val() === 'lava550' || newData.val() === 'lava580'"
+          },
+          "track": { ".validate": "newData.isString() && newData.val().matches(/^[0-9a-f]{8}$/)" },
+          "created": { ".validate": "newData.val() === now" },
+          "$other": { ".validate": false }
+        },
+        "players": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && newData.exists() && root.child('lobbies/' + $code + '/meta').exists()",
+            ".validate": "$uid === auth.uid && newData.hasChildren(['name', 'on'])",
+            "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16" },
+            "on": { ".validate": "newData.isBoolean()" },
+            "$other": { ".validate": false }
+          }
+        },
+        "times": {
+          "$battery": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && newData.exists() && root.child('lobbies/' + $code + '/players/' + $uid).exists() && root.child('lobbies/' + $code + '/meta/battery').val() === $battery",
+              ".validate": "$uid === auth.uid && newData.hasChildren(['ms', 'at'])",
+              "ms": { ".validate": "newData.isNumber() && newData.val() >= 1000 && newData.val() <= 600000 && (!data.exists() || newData.val() < data.val())" },
+              "at": { ".validate": "newData.val() === now" },
+              "$other": { ".validate": false }
+            }
+          }
+        },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

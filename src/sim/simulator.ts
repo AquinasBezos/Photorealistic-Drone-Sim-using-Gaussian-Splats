@@ -8,7 +8,7 @@ const MAX_FRAME = 0.1;        // a longer stall is dropped instead of being caug
 
 /** Fixed-step loop. The result depends only on the sequence of advance() calls, never on the clock. */
 export class Simulator {
-  readonly drone: Drone; readonly fc: FlightController; private left = 0; steps = 0;
+  readonly drone: Drone; readonly fc: FlightController; private left = 0; steps = 0; /** told about every step: where the drone was, where it is, the time and the step length in seconds */ watch: ((from: Float64Array, to: Float64Array, t: number, dt: number) => void) | null = null;
   /** position and attitude between the last two steps, for drawing */
   readonly viewPos = new Float64Array(3); readonly viewQ = new Float64Array(4); private readonly lastPos = new Float64Array(3); private readonly lastQ = new Float64Array(4);
   constructor(world: World, tune: Tune = TUNE_DEFAULT, o: DroneOptions = {}) { this.drone = new Drone(world, STEP, o); this.fc = new FlightController(tune, STEP); this.lastQ.set(this.drone.q); this.viewQ.set(this.drone.q); }
@@ -20,7 +20,7 @@ export class Simulator {
   /** Advance by one drawn frame. The sticks count as one radio packet. Returns impacts since the last call. */
   advance(dt: number, sticks: Sticks): Contact[] {
     const d = this.drone; this.left += Math.min(Math.max(dt, 0), MAX_FRAME); this.fc.onPacket(sticks, dt);
-    while (this.left >= STEP) { this.lastPos.set(d.pos); this.lastQ.set(d.q); d.step(this.fc); this.left -= STEP; this.steps++; }
+    while (this.left >= STEP) { this.lastPos.set(d.pos); this.lastQ.set(d.q); d.step(this.fc); this.left -= STEP; this.steps++; this.watch?.(this.lastPos, d.pos, this.steps * STEP, STEP); }
     const a = this.left / STEP, s = this.lastQ[0] * d.q[0] + this.lastQ[1] * d.q[1] + this.lastQ[2] * d.q[2] + this.lastQ[3] * d.q[3] < 0 ? -1 : 1; let l = 0;
     for (let i = 0; i < 3; i++) this.viewPos[i] = this.lastPos[i] + (d.pos[i] - this.lastPos[i]) * a;
     for (let i = 0; i < 4; i++) { this.viewQ[i] = this.lastQ[i] * s * (1 - a) + d.q[i] * a; l += this.viewQ[i] ** 2; } l = 1 / Math.sqrt(l); for (let i = 0; i < 4; i++) this.viewQ[i] *= l;

@@ -19,6 +19,7 @@ npm install
 npm run dev      # http://localhost:5199/ is the menu, /#radio the radio setup, /#fly the hall, /debug.html the debug viewer
 npm run test:e2e # runs the radio setup in Chrome with a simulated radio (30 s)
 npm run test:menu   # every menu page and setting in Chrome, on a laptop and on phone sizes (30 s)
+npm run test:race   # track editor and a two player race in Chrome (1 min); add -- race, -- phone or -- editor for one part
 npm run test:flight # builds the site and flies it in Chrome: keyboard, simulated radio, phone (30 s)
 npm test         # physics acceptance tests; rewrites docs/physics_report.json
 npm run build    # static site in dist/
@@ -33,6 +34,14 @@ Checking the video (dev server running): `node tools/shoot_noise.mjs` takes pict
 Menu drawing of the hall: `node tools/hall_lines.ts` rebuilds `public/assets/hall.json` from the collision grid. Run it after a new `collision.bin`, then `node tools/find_start.ts` to check the start points in `src/config/flight.ts`.
 
 Debug viewer keys: **V** collision cubes, **B** scan, **N** distance slice, **[ ]** slice height, **H** quality map, **J** worst direction, **T** tint the scan by quality, **1-6** views, WASD + QE to move.
+
+## Multiplayer and tracks
+
+Everyone in a lobby flies the same track and sends their best lap to a Firebase Realtime Database. Setting that up: `docs/FIREBASE.md`. Without it the website offers practice only, and the dev server keeps trial lobbies in the browser (one player per tab; `?lobby=local` forces this).
+
+- **Track editor:** `npm run dev`, then http://localhost:5199/editor.html. It is not part of the website. **Save** writes to `tracks/`. To put a track in the game, copy the file into `src/race/tracks/`; the first by file name is the one that is raced. `npm test` checks that its gates are clear of the hall.
+- **Timing** runs on the physics clock (`src/race/timer.ts`), so the frame rate makes no difference. A pause or a return to the pad drops the lap.
+- **Rules** of the database: `firebase/database.rules.json`. Paste them into the console again after changing them.
 
 ## Put it online
 

@@ -11,17 +11,19 @@ import { h, s, say } from './dom.ts';
 import { CurveFigure } from './figures.ts';
 import { hallPath, loadHall } from './hall.ts';
 import { Holo } from './holo.ts';
+import type { RaceHub } from '../race/hub.ts';
+import { RacePage } from './racePage.ts';
 
-export type Page = 'home' | 'fly' | 'settings' | 'controls' | 'credits';
-export interface MenuOptions { settings: SettingsStore; profiles: ProfileStore; onFly: () => void; onRadio: () => void; page?: Page; /** opened from a paused flight: offer the way back */ flying?: boolean; /** play the switch-on sequence */ boot?: boolean }
+export type Page = 'home' | 'fly' | 'race' | 'settings' | 'controls' | 'credits';
+export interface MenuOptions { settings: SettingsStore; profiles: ProfileStore; race: RaceHub; onFly: () => void; /** fly the race track */ onRace: () => void; /** carry on with the paused flight */ onBack: () => void; onRadio: () => void; page?: Page; /** opened from a paused flight: offer the way back */ flying?: boolean; /** play the switch-on sequence */ boot?: boolean }
 /** The society's site. A full address, so it also works from the copy on GitHub Pages. */ const CUDS_HOME = 'https://cuds.soc.srcf.net/';
-const TITLES: Record<Exclude<Page, 'home'>, string> = { fly: 'Fly', settings: 'Settings', controls: 'Controls', credits: 'Credits' };
+const TITLES: Record<Exclude<Page, 'home'>, string> = { fly: 'Fly', race: 'Multiplayer', settings: 'Settings', controls: 'Controls', credits: 'Credits' };
 
 /** Where everything on the home screen goes. The chrome and the buttons use the same numbers, so they always meet. */
 function plan(w: number, h: number): { cx: number; cy: number; R: number; wide: boolean; bw: number; bh: number; at: [number, number][] } {
-  const wide = w > 700 && w > h * 1.15, n = 5;
+  const wide = w > 700 && w > h * 1.15, n = 6;
   if (wide) {
-    const R = Math.min(h * 0.29, w * 0.165), cx = w * 0.37, cy = h * 0.485, bw = Math.min(560, w * 0.336, h * 0.142 * 440 / 84), bh = bw * 84 / 440, gap = Math.min(bh * 1.08, h * 0.15);
+    const R = Math.min(h * 0.29, w * 0.165), cx = w * 0.37, cy = h * 0.485, bw = Math.min(560, w * 0.336, h * 0.122 * 440 / 84), bh = bw * 84 / 440, gap = bh * 1.04;
     return { cx, cy, R, wide, bw, bh, at: Array.from({ length: n }, (_, i) => { const y = (i - (n - 1) / 2) * gap; return [cx + Math.sqrt(Math.max(0, (R * 1.72) ** 2 - y * y)) - bh * 0.1, cy + y - bh / 2]; }) };
   }
   const R = Math.min(w * 0.27, h * 0.16), cx = w / 2, cy = R * 1.35 + 96, bh = Math.min(64, (h - cy - R * 1.4 - 76) / n), bw = Math.min(330, w * 0.84); return { cx, cy, R, wide, bw, bh, at: Array.from({ length: n }, (_, i) => [cx - bw / 2 + 8, cy + R * 1.5 + i * bh]) };
@@ -31,7 +33,7 @@ function hero(w: number, h: number): (SVGElement | null)[] {
   const crown = P([-0.4, -0.95, 0.2], [0.02, -1.36, 0.25], [0.46, -1.6, 0.16], [0.98, -2.0, 0]), chin = P([0.5, 0.95, 0.2], [0.1, 1.36, 0.26], [-0.45, 1.6, 0.16], [-1.0, 1.92, 0]);
   const left = P([-0.85, -0.55, 0.24], [-1.4, -0.98, 0.23], [-1.86, -0.82, 0.13], [-2.08, -0.2, 0.05], [-2.0, 0.35, 0]), leftLow = P([-0.95, 0.5, 0.2], [-1.45, 0.72, 0.17], [-1.84, 0.5, 0.08], [-1.98, 0.1, 0]);
   if (!wide) return [tube(`M${cx - R * 1.1} ${cy + R * 0.5}C${cx - R * 2} ${cy + R * 1.6} ${cx - R * 1.9} ${h * 0.75} ${cx - R * 1.5} ${h - 70}`, 6), tube(`M${cx + R * 1.1} ${cy + R * 0.5}C${cx + R * 2} ${cy + R * 1.6} ${cx + R * 1.9} ${h * 0.75} ${cx + R * 1.5} ${h - 70}`, 6), claw(left), claw(P([0.85, -0.55, 0.24], [1.45, -0.98, 0.23], [2.0, -0.82, 0.13], [2.26, -0.2, 0.05], [2.2, 0.35, 0])), collar(cx, cy, R * 0.98, [35, 145, 270])];
-  const ax = at[0][0], ay = at[0][1] + bh / 2, bx = at[4][0], by = at[4][1] + bh / 2, reach = Math.min(w * 1.02, cx + R * 4.3);
+  const ax = at[0][0], ay = at[0][1] + bh / 2, [lx, ly] = at[at.length - 1], bx = lx, by = ly + bh / 2, reach = Math.min(w * 1.02, cx + R * 4.3);
   const top: Spine = [[cx + R * 0.7, cy - R * 0.85, R * 0.22], [cx + R * 1.35, cy - R * 1.5, R * 0.25], [cx + R * 2.3, cy - R * 1.58, R * 0.17], [reach - R * 0.6, cy - R * 1.42, R * 0.07], [reach, cy - R * 1.78, 0]], low: Spine = [[cx + R * 0.7, cy + R * 0.85, R * 0.22], [cx + R * 1.35, cy + R * 1.5, R * 0.25], [cx + R * 2.3, cy + R * 1.58, R * 0.17], [reach - R * 0.6, cy + R * 1.42, R * 0.07], [reach, cy + R * 1.74, 0]];
   return [
     tube(`M${ax + bh / 2} ${ay}Q${cx + R * 2.02} ${cy} ${bx + bh / 2} ${by}`, R * 0.055), tube(`M${cx - R * 0.9} ${cy - R * 0.9}C${cx - R * 1.6} ${cy - R * 0.4} ${cx - R * 1.7} ${cy + R * 0.2} ${cx - R * 0.9} ${cy + R * 0.8}`, R * 0.06), tube(`M${cx - R * 1.1} ${cy + R * 0.7}C${cx - R * 1.5} ${cy + R * 1.1} ${cx - R * 0.9} ${cy + R * 1.5} ${cx - R * 1.15} ${h + 10}`, R * 0.05),
@@ -52,7 +54,7 @@ export class MainMenu {
 
   constructor(host: HTMLElement, o: MenuOptions) {
     this.o = o; const go = (p: Page) => () => this.open(p);
-    this.buttons = [fang('Fly', 'Start point and battery', true, go('fly')), fang('Radio setup', 'Connect your transmitter', false, () => o.onRadio()), fang('Settings', 'Rates, camera, noise', false, go('settings')), fang('Controls', 'Keys and switches', false, go('controls')), fang('Credits', 'Sources and licences', false, go('credits'))];
+    this.buttons = [fang('Fly', 'Start point and battery', true, go('fly')), fang('Multiplayer', 'Race for the best time', false, go('race')), fang('Radio setup', 'Connect your transmitter', false, () => o.onRadio()), fang('Settings', 'Rates, camera, noise', false, go('settings')), fang('Controls', 'Keys and switches', false, go('controls')), fang('Credits', 'Sources and licences', false, go('credits'))];
     this.eye = h('div.eye', {}, this.holo.canvas); for (let i = 0; i < 8; i++) this.eqBars.push(h('i'));
     this.home = h('section.home', {}, h('header.brand', {}, h('a.brand-logo', { href: CUDS_HOME, title: 'CUDS home page', 'aria-label': 'CUDS home page' }, h('img', { src: 'assets/cuds.webp', alt: '', width: 256, height: 256 })), h('div', {}, h('h1', {}, 'Dyson Centre FPV'), h('p', {}, 'Meteor75 Pro simulator'))), this.eye, h('nav.fangs', { 'aria-label': 'Main menu' }, ...this.buttons), h('div.eqs', { 'aria-hidden': 'true' }, h('div', {}, ...this.eqBars), this.eqNote), this.ticker);
     this.sheet = h('section.sheet', { hidden: true }, h('header', {}, this.title, this.strip), this.well, this.foot);
@@ -61,7 +63,7 @@ export class MainMenu {
     this.resize = new ResizeObserver(() => this.place()); this.resize.observe(this.home); this.place(); loadHall().then(x => this.holo.setHall(x), () => { /* the drone alone is fine */ });
     if (o.boot && !matchMedia('(prefers-reduced-motion: reduce)').matches) { this.el.classList.add('boot'); this.booting = performance.now(); } if (o.page && o.page !== 'home') this.open(o.page); this.raf = requestAnimationFrame(this.loop);
   }
-  dispose(): void { window.removeEventListener('keydown', this.key); cancelAnimationFrame(this.raf); this.resize.disconnect(); for (const c of this.chrome) c.dispose(); this.holo.dispose(); this.el.remove(); }
+  dispose(): void { this.racing?.dispose(); window.removeEventListener('keydown', this.key); cancelAnimationFrame(this.raf); this.resize.disconnect(); for (const c of this.chrome) c.dispose(); this.holo.dispose(); this.el.remove(); }
   private skipBoot(): void { this.booting = 0; this.el.classList.remove('boot'); }
   private place(): void {
     const w = this.home.clientWidth, hh = this.home.clientHeight; if (!w || !hh) return; const p = plan(w, hh), r = p.R * 0.98; this.el.classList.toggle('tall', !p.wide); this.el.classList.toggle('short', p.bh < 62); this.el.style.setProperty('--fs', `${Math.max(14, p.bh * 0.225)}px`);
@@ -81,12 +83,14 @@ export class MainMenu {
   /** Changes a setting and keeps it. */
   private set(f: () => void): void { f(); this.o.settings.save(); say(this.strip, this.o.settings.persistent ? 'Saved' : 'This browser will not keep settings after you close it'); }
 
+  private racing: RacePage | null = null;
   open(p: Page): void {
-    this.skipBoot(); const from = this.page; this.page = p; this.el.dataset.page = p; this.home.hidden = p !== 'home'; this.sheet.hidden = p === 'home';
-    if (p === 'home') { this.place(); const i = { fly: 0, settings: 2, controls: 3, credits: 4, home: 0 }[from]; if (from !== 'home') this.buttons[i].focus({ preventScroll: true }); return; }
-    say(this.title, TITLES[p]); say(this.strip, { fly: 'Choose where to take off', settings: 'Kept as you change them', controls: 'Keyboard, radio or touch', credits: 'Thanks to all of these' }[p]); const back = h('button.pill', { type: 'button', onclick: () => this.open('home') }, 'Back');
+    this.racing?.dispose(); this.racing = null; this.skipBoot(); const from = this.page; this.page = p; this.el.dataset.page = p; this.home.hidden = p !== 'home'; this.sheet.hidden = p === 'home';
+    if (p === 'home') { this.place(); const i = { fly: 0, race: 1, settings: 3, controls: 4, credits: 5, home: 0 }[from]; if (from !== 'home') this.buttons[i].focus({ preventScroll: true }); return; }
+    say(this.title, TITLES[p]); say(this.strip, { fly: 'Choose where to take off', race: '', settings: 'Kept as you change them', controls: 'Keyboard, radio or touch', credits: 'Thanks to all of these' }[p]); const back = h('button.pill', { type: 'button', onclick: () => this.open('home') }, 'Back');
     if (p === 'fly') { this.well.replaceChildren(this.flyPage()); this.foot.replaceChildren(back, h('button.pill.main', { type: 'button', onclick: () => this.o.onFly() }, 'Start')); }
-    else { this.well.replaceChildren(p === 'settings' ? this.settingsPage() : p === 'controls' ? this.controlsPage() : this.creditsPage()); this.foot.replaceChildren(back, ...(this.o.flying && p === 'settings' ? [h('button.pill.main', { type: 'button', onclick: () => this.o.onFly() }, 'Back to flying')] : [])); }
+    else if (p === 'race') { this.racing = new RacePage(this.o.race, this.o.settings, { fly: () => this.o.onRace(), foot: (...k) => this.foot.replaceChildren(back, ...k), status: t => say(this.strip, t) }); this.well.replaceChildren(this.racing.el); }
+    else { this.well.replaceChildren(p === 'settings' ? this.settingsPage() : p === 'controls' ? this.controlsPage() : this.creditsPage()); this.foot.replaceChildren(back, ...(this.o.flying && p === 'settings' ? [h('button.pill.main', { type: 'button', onclick: () => this.o.onBack() }, 'Back to flying')] : [])); }
     this.well.scrollTop = 0; (this.foot.lastElementChild as HTMLElement).focus({ preventScroll: true });
   }
 
@@ -136,12 +140,12 @@ export class MainMenu {
   // ---------- Controls, credits ----------
   private controlsPage(): HTMLElement {
     const row = (keys: string[], what: string): HTMLElement => h('div.keyrow', {}, h('span', {}, ...keys.map(k => h('kbd', {}, k))), h('span', {}, what));
-    return h('div.two', {}, h('div', {}, h('h3', {}, 'Keyboard'), row(['Space'], 'Arm or disarm'), row(['W', 'S'], 'Up and down'), row(['A', 'D'], 'Turn left and right'), row(['↑', '↓', '←', '→'], 'Tilt to move'), row(['M'], 'Angle, acro or turtle'), row(['T'], 'Turtle mode on or off'), row(['R'], 'Back to the start, fresh battery'), row(['Esc'], 'Pause'), row(['N'], 'Noise on or off'), row(['F3'], 'Noise readings')),
+    return h('div.two', {}, h('div', {}, h('h3', {}, 'Keyboard'), row(['Space'], 'Arm or disarm'), row(['W', 'S'], 'Up and down'), row(['A', 'D'], 'Turn left and right'), row(['↑', '↓', '←', '→'], 'Tilt to move'), row(['M'], 'Angle, acro or turtle'), row(['T'], 'Turtle mode on or off'), row(['R'], 'Back to the start, fresh battery'), row(['Esc'], 'Pause'), row(['N'], 'Noise on or off'), row(['L'], 'Leaderboard on or off, in a race'), row(['F3'], 'Noise readings')),
       h('div', {}, h('h3', {}, 'Radio'), h('p', {}, 'Plug the transmitter in by USB and choose its joystick mode. Radio setup finds your sticks and switches and remembers them. It then takes over from the keyboard by itself.'), h('h3', {}, 'Touch'), h('p', {}, 'Phones and tablets get two sticks on the screen. The left one is throttle and turn, the right one is tilt.'), h('h3', {}, 'Arming'), h('p', {}, 'The throttle has to be down. A hard hit stops the motors; go back to the start to fly again, or use turtle mode.'), h('h3', {}, 'Turtle mode'), h('p', {}, 'Upside down after a crash? Stop the motors, choose turtle mode and arm. Hold one arrow key, or ease the stick to one side, until it flips over. Too much stick rolls it right over again. Disarm, then go back to angle or acro.')));
   }
   private creditsPage(): HTMLElement {
     const a = (href: string, t: string): HTMLElement => h('a', { href, target: '_blank', rel: 'noreferrer' }, t), item = (what: string, ...k: (Node | string)[]): HTMLElement => h('li', {}, h('b', {}, what), ' ', ...k);
-    return h('div.two', {}, h('div', {}, h('h3', {}, 'Software and fonts'), h('ul', {}, item('three.js,', a('licences/three-MIT.txt', 'MIT licence')), item('Spark splat renderer,', a('licences/spark-MIT.txt', 'MIT licence')), item('Orbitron,', a('licences/orbitron-OFL.txt', 'Open Font License')), item('VT323,', a('licences/vt323-OFL.txt', 'Open Font License')), item('Barlow,', a('licences/barlow-OFL.txt', 'Open Font License'))), h('h3', {}, 'Made for this simulator'), h('p', {}, 'The chrome, the flight display letters, the video effect and the sounds are original. The hall is a Gaussian splat built from flight videos, with some views filled in by an image generator.')),
+    return h('div.two', {}, h('div', {}, h('h3', {}, 'Software and fonts'), h('ul', {}, item('three.js,', a('licences/three-MIT.txt', 'MIT licence')), item('Spark splat renderer,', a('licences/spark-MIT.txt', 'MIT licence')), item('Firebase,', a('licences/firebase-Apache.txt', 'Apache licence')), item('Orbitron,', a('licences/orbitron-OFL.txt', 'Open Font License')), item('VT323,', a('licences/vt323-OFL.txt', 'Open Font License')), item('Barlow,', a('licences/barlow-OFL.txt', 'Open Font License'))), h('h3', {}, 'Made for this simulator'), h('p', {}, 'The chrome, the flight display letters, the video effect and the sounds are original. The hall is a Gaussian splat built from flight videos, with some views filled in by an image generator.')),
       h('div', {}, h('h3', {}, 'Where the numbers come from'), h('ul', {}, item('Drone and motor data,', a('https://betafpv.com/products/meteor75-pro-brushless-whoop-quadcopter', 'BetaFPV')), item('Flight tests,', a('https://oscarliang.com/betafpv-meteor75-pro-ii-analog/', 'Oscar Liang')), item('Propeller data,', a('https://m-selig.ae.illinois.edu/props/volume-2/propDB-volume-2.html', 'UIUC Propeller Database')), item('Controller behaviour,', a('https://github.com/betaflight/betaflight', 'Betaflight'), ', rewritten for this project')), h('p', {}, 'Not connected with or endorsed by BetaFPV, Betaflight, Dyson or the University of Cambridge.')));
   }
 }

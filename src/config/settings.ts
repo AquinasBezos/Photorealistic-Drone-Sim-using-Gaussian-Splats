@@ -1,4 +1,5 @@
 import type { KeyValue } from '../input/profile.ts';
+import { cleanName, readCode } from '../race/lobby.ts';
 import { AUDIO_DEFAULT, type AudioSettings } from './audio.ts';
 import { STARTS } from './flight.ts';
 import { BATTERIES, THROTTLE_DEFAULT, TUNE_DEFAULT, TUNE_FORUM, type AxisPid, type BatteryId, type Rates, type ThrottleShape, type Tune } from './quad.ts';
@@ -13,7 +14,7 @@ export interface OsdSettings { on: boolean; speed: boolean; altitude: boolean; c
 export interface Settings {
   start: string; battery: BatteryId; tune: TuneId;
   rates: Record<AxisName, Rates>; pid: Record<AxisName, Record<Gain, number>>; angleLimitDeg: number; /** in percent */ throttle: ThrottleShape;
-  video: VideoSettings; tier: 'auto' | Tier['name']; /** most pictures per second */ fps: FpsLimit; osd: OsdSettings; audio: AudioSettings;
+  video: VideoSettings; tier: 'auto' | Tier['name']; /** most pictures per second */ fps: FpsLimit; osd: OsdSettings; audio: AudioSettings; /** multiplayer: your name, the last lobby, and whether the leaderboard is shown */ race: { name: string; code: string; board: boolean };
 }
 
 export interface Range { min: number; max: number; step: number; unit: string }
@@ -26,7 +27,7 @@ export const RANGES = {
 
 export const pidOf = (t: Tune): Settings['pid'] => Object.fromEntries(AXES.map(a => [a, { P: t[a].P, I: t[a].I, D: t[a].D, F: t[a].F }])) as Settings['pid'];
 export function defaults(): Settings {
-  return { start: STARTS[0].id, battery: 'lava550', tune: 'betaflight', rates: Object.fromEntries(AXES.map(a => [a, { ...TUNE_DEFAULT.rates[a] }])) as Settings['rates'], pid: pidOf(TUNE_DEFAULT), angleLimitDeg: TUNE_DEFAULT.angleLimitDeg, throttle: { hover: Math.round(THROTTLE_DEFAULT.hover * 100), soft: Math.round(THROTTLE_DEFAULT.soft * 100) }, video: { ...VIDEO_DEFAULT }, tier: 'auto', fps: '60', audio: { ...AUDIO_DEFAULT }, osd: { on: true, speed: false, altitude: false, crosshair: false, horizon: false, strip: true } };
+  return { start: STARTS[0].id, battery: 'lava550', tune: 'betaflight', rates: Object.fromEntries(AXES.map(a => [a, { ...TUNE_DEFAULT.rates[a] }])) as Settings['rates'], pid: pidOf(TUNE_DEFAULT), angleLimitDeg: TUNE_DEFAULT.angleLimitDeg, throttle: { hover: Math.round(THROTTLE_DEFAULT.hover * 100), soft: Math.round(THROTTLE_DEFAULT.soft * 100) }, video: { ...VIDEO_DEFAULT }, tier: 'auto', fps: '60', audio: { ...AUDIO_DEFAULT }, osd: { on: true, speed: false, altitude: false, crosshair: false, horizon: false, strip: true }, race: { name: '', code: '', board: true } };
 }
 export const shapeOf = (s: Settings): ThrottleShape => ({ hover: s.throttle.hover / 100, soft: s.throttle.soft / 100 });
 /** The tune the flight controller gets: the chosen base with the sliders on top. D min keeps its share of D. */
@@ -44,7 +45,7 @@ export function cleanSettings(raw: unknown): Settings {
   for (const a of AXES) { const ra = obj(obj(r.rates)[a]), pa = obj(obj(r.pid)[a]), t = s.rates[a]; t.center = num(ra.center, RANGES.center, t.center); t.max = Math.max(t.center, num(ra.max, RANGES.max, t.max)); t.expo = num(ra.expo, RANGES.expo, t.expo); for (const g of GAINS) s.pid[a][g] = num(pa[g], RANGES[g], s.pid[a][g]); }
   s.angleLimitDeg = num(r.angleLimitDeg, RANGES.angleLimitDeg, s.angleLimitDeg); const th = obj(r.throttle); for (const k of ['hover', 'soft'] as const) s.throttle[k] = num(th[k], RANGES[k], s.throttle[k]);
   for (const k of ['fovDeg', 'fisheye', 'tiltDeg', 'good', 'bad', 'most', 'floor'] as const) s.video[k] = num(v[k], RANGES[k], s.video[k]); if (s.video.bad > s.video.good - 1) s.video.bad = s.video.good - 1; s.video.noise = flag(v.noise, true); s.video.link = pick(v.link, ['analog', 'digital'], s.video.link); // a fixed strength is for tuning only and is never kept
-  for (const k of Object.keys(s.osd) as (keyof OsdSettings)[]) s.osd[k] = flag(o[k], s.osd[k]); return s;
+  for (const k of Object.keys(s.osd) as (keyof OsdSettings)[]) s.osd[k] = flag(o[k], s.osd[k]); const m = obj(r.race); s.race = { name: typeof m.name === 'string' ? cleanName(m.name) : '', code: typeof m.code === 'string' ? readCode(m.code) : '', board: flag(m.board, true) }; return s;
 }
 
 const KEY = 'whoop.settings.v1';
